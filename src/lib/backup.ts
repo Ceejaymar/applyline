@@ -2,14 +2,18 @@ import { z } from "zod";
 
 import { getDatabase, initializeDatabase } from "@/lib/db";
 import {
+  DEFAULT_BOARD_ID,
   activitySchema,
+  boardSchema,
   columnSchema,
   companySchema,
   contactSchema,
+  defaultBoard,
   jobContactSchema,
   jobSchema,
   sourceSchema,
   type Activity,
+  type Board,
   type Column,
   type Company,
   type Contact,
@@ -18,7 +22,7 @@ import {
   type Source,
 } from "@/lib/schemas";
 
-export const APPLYLINE_BACKUP_SCHEMA_VERSION = 3;
+export const APPLYLINE_BACKUP_SCHEMA_VERSION = 4;
 
 export const applylineBackupSchema = z.object({
   metadata: z.object({
@@ -28,6 +32,13 @@ export const applylineBackupSchema = z.object({
   }),
   data: z.object({
     activities: z.array(activitySchema),
+    // Older backups have no boards. Their columns belong to the first board.
+    boards: z
+      .array(boardSchema)
+      .default([])
+      .transform((boards) =>
+        boards.some((board) => board.id === DEFAULT_BOARD_ID) ? boards : [defaultBoard, ...boards],
+      ),
     columns: z.array(columnSchema),
     companies: z.array(companySchema),
     contacts: z.array(contactSchema),
@@ -42,6 +53,7 @@ export type BackupImportMode = "merge" | "replace";
 
 export type BackupPreview = {
   activities: number;
+  boards: number;
   columns: number;
   companies: number;
   contacts: number;
@@ -83,6 +95,7 @@ export function parseApplylineBackup(input: unknown) {
 export function createBackupPreview(backup: ApplylineBackup): BackupPreview {
   return {
     activities: backup.data.activities.length,
+    boards: backup.data.boards.length,
     columns: backup.data.columns.length,
     companies: backup.data.companies.length,
     contacts: backup.data.contacts.length,
@@ -95,9 +108,10 @@ export async function createApplylineBackup(): Promise<ApplylineBackup> {
   await initializeDatabase();
 
   const db = getDatabase();
-  const [activities, columns, companies, contacts, jobContacts, jobs, sources] =
+  const [activities, boards, columns, companies, contacts, jobContacts, jobs, sources] =
     await Promise.all([
       db.activities.toArray(),
+      db.boards.toArray(),
       db.columns.toArray(),
       db.companies.toArray(),
       db.contacts.toArray(),
@@ -114,6 +128,7 @@ export async function createApplylineBackup(): Promise<ApplylineBackup> {
     },
     data: {
       activities,
+      boards,
       columns,
       companies,
       contacts,
@@ -145,6 +160,7 @@ export async function importApplylineBackup(
   if (mode === "replace") {
     await db.transaction("rw", db.tables, async () => {
       await Promise.all([
+        db.boards.clear(),
         db.columns.clear(),
         db.jobs.clear(),
         db.companies.clear(),
@@ -154,6 +170,7 @@ export async function importApplylineBackup(
         db.sources.clear(),
       ]);
       await Promise.all([
+        db.boards.bulkPut(parsedBackup.data.boards),
         db.columns.bulkPut(parsedBackup.data.columns),
         db.jobs.bulkPut(parsedBackup.data.jobs),
         db.companies.bulkPut(parsedBackup.data.companies),
@@ -167,6 +184,11 @@ export async function importApplylineBackup(
   }
 
   await db.transaction("rw", db.tables, async () => {
+      await bulkAddMissingById<Board>(
+        await db.boards.toArray(),
+        parsedBackup.data.boards,
+        (records) => db.boards.bulkAdd(records),
+      );
       await bulkAddMissingById<Column>(
         await db.columns.toArray(),
         parsedBackup.data.columns,
@@ -214,17 +236,19 @@ export async function downloadJobsCsv() {
   await initializeDatabase();
 
   const db = getDatabase();
-  const [columns, companies, jobs, sources] = await Promise.all([
+  const [boards, columns, companies, jobs, sources] = await Promise.all([
+    db.boards.toArray(),
     db.columns.toArray(),
     db.companies.toArray(),
     db.jobs.toArray(),
     db.sources.toArray(),
   ]);
+  const boardsById = new Map(boards.map((board) => [board.id, board]));
   const columnsById = new Map(columns.map((column) => [column.id, column]));
   const companiesById = new Map(companies.map((company) => [company.id, company]));
   const sourcesById = new Map(sources.map((source) => [source.id, source]));
   const rows = [
-    ["title", "company", "status", "source", "link", "appliedAt", "updatedAt", "tags"],
+    ["title", "company", "status", "source", "link", "appliedAt", "updatedAt", "tags", "board"],
     ...jobs.map((job) => [
       job.title,
       companiesById.get(job.companyId)?.name ?? "",
@@ -234,6 +258,7 @@ export async function downloadJobsCsv() {
       job.appliedAt ?? "",
       job.updatedAt,
       job.tags.join("; "),
+      boardsById.get(columnsById.get(job.columnId)?.boardId ?? "")?.name ?? "",
     ]),
   ];
   const csv = `${rows.map((row) => row.map(escapeCsvCell).join(",")).join("\n")}\n`;

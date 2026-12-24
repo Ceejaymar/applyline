@@ -80,7 +80,7 @@
       {
         "name": "ease-translate",
         "value": "cubic-bezier(0.2, 0, 0, 1)",
-        "purpose": "Position transitions — drawer slide, card reorder via dnd-kit transform. Ease-out expo feel."
+        "purpose": "Position transitions — drawer slide, card hover lift. Ease-out expo feel."
       }
     ],
     "breakpoints": [

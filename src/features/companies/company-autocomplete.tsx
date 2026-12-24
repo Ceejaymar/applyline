@@ -2,7 +2,6 @@
 
 import {
   useEffect,
-  useMemo,
   useState,
   type ChangeEvent,
   type FocusEvent,
@@ -50,6 +49,8 @@ type CompanyAutocompleteProps = {
   form: CompanyAutocompleteForm;
   inputId: string;
 };
+
+const minQueryLength = 2;
 
 type CacheSearchResponse = {
   items?: CompanyBrandSuggestion[];
@@ -290,18 +291,14 @@ export function CompanyAutocomplete({
     onChange,
     ...companyNameRegistration
   } = form.register("companyName");
-  const visibleSuggestions = useMemo(
-    () => suggestions.slice(0, 10),
-    [suggestions],
-  );
+  const canSearch = companyName.trim().length >= minQueryLength;
+  const visibleSuggestions = canSearch ? suggestions.slice(0, 10) : [];
   const isOpen = isFocused && visibleSuggestions.length > 0;
 
   useEffect(() => {
     const query = companyName.trim();
 
-    if (query.length < 2) {
-      setSuggestions([]);
-      setIsLoading(false);
+    if (query.length < minQueryLength) {
       return;
     }
 
@@ -310,6 +307,7 @@ export function CompanyAutocomplete({
       const localSuggestions = findLocalCompanies(companies, query);
       const manualSuggestion = toManualSuggestion(query);
 
+      setActiveIndex(0);
       setSuggestions(dedupeCompanySuggestions([...localSuggestions, manualSuggestion]));
       setIsLoading(true);
 
@@ -322,6 +320,7 @@ export function CompanyAutocomplete({
             return;
           }
 
+          setActiveIndex(0);
           setSuggestions(
             dedupeCompanySuggestions([
               ...localSuggestions,
@@ -343,10 +342,6 @@ export function CompanyAutocomplete({
       window.clearTimeout(timeoutId);
     };
   }, [companies, companyName]);
-
-  useEffect(() => {
-    setActiveIndex(0);
-  }, [visibleSuggestions.length, companyName]);
 
   async function selectSuggestion(suggestion: CompanyBrandSuggestion) {
     const companyId =
@@ -420,6 +415,15 @@ export function CompanyAutocomplete({
           void onChange(event);
 
           const typedName = event.target.value.trim();
+
+          setActiveIndex(0);
+
+          if (typedName.length < minQueryLength) {
+            // Otherwise the next search would start by showing the previous one's results.
+            setSuggestions([]);
+            setIsLoading(false);
+          }
+
           const existingCompanyId = getExactLocalCompanyId(companies, {
             name: typedName,
             normalizedName: normalizeCompanyName(typedName),
@@ -440,7 +444,7 @@ export function CompanyAutocomplete({
         placeholder="Acme"
         role="combobox"
       />
-      {isLoading ? (
+      {isLoading && canSearch ? (
         <Loader2 className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
       ) : null}
       {isOpen ? (

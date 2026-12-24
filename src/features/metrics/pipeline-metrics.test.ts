@@ -4,7 +4,7 @@ import { DEFAULT_COLUMN_IDS, defaultColumns } from "@/lib/schemas";
 import type { Activity } from "@/lib/schemas";
 import type { BoardJob } from "@/lib/use-jobs";
 
-import { calculatePipelineMetrics, getColumnMetricColor } from "@/lib/pipeline-metrics";
+import { calculatePipelineMetrics } from "./pipeline-metrics";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -500,28 +500,6 @@ describe("calculatePipelineMetrics – outcomes", () => {
     const { outcomes } = calculatePipelineMetrics({ ...base, jobs });
     const rejected = outcomes.find((o) => o.id === DEFAULT_COLUMN_IDS.rejected);
     expect(rejected?.rate).toBe(50);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// getColumnMetricColor
-// ---------------------------------------------------------------------------
-
-describe("getColumnMetricColor", () => {
-  it("returns a Tailwind class for known colors", () => {
-    expect(getColumnMetricColor("teal")).toBe("bg-teal-500/55");
-    expect(getColumnMetricColor("blue")).toBe("bg-blue-500/55");
-    expect(getColumnMetricColor("red")).toBe("bg-rose-500/55");
-    expect(getColumnMetricColor("green")).toBe("bg-emerald-500/55");
-    expect(getColumnMetricColor("amber")).toBe("bg-amber-500/55");
-    expect(getColumnMetricColor("violet")).toBe("bg-violet-500/55");
-    expect(getColumnMetricColor("zinc")).toBe("bg-zinc-500/35");
-    expect(getColumnMetricColor("slate")).toBe("bg-slate-500/40");
-  });
-
-  it("falls back to bg-primary/55 for unknown colors", () => {
-    expect(getColumnMetricColor("magenta")).toBe("bg-primary/55");
-    expect(getColumnMetricColor(undefined)).toBe("bg-primary/55");
   });
 });
 

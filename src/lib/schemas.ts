@@ -29,8 +29,22 @@ export const activityTypeSchema = z.enum([
   "restored",
 ]);
 
+export const DEFAULT_BOARD_ID = "board_default";
+
+export const boardSchema = z.object({
+  id: z.string(),
+  name: z.string().min(1),
+  order: z.number(),
+  icon: z.string().optional(),
+  color: z.string().optional(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
 export const columnSchema = z.object({
   id: z.string(),
+  // Backups made before boards existed have columns without one.
+  boardId: z.string().default(DEFAULT_BOARD_ID),
   name: z.string().min(1),
   order: z.number(),
   icon: z.string().optional(),
@@ -226,6 +240,30 @@ export const DEFAULT_COLUMN_IDS = {
   archived: "column_archived",
 } as const;
 
+const boardColumnSeparator = ":";
+
+/**
+ * Built-in columns on additional boards are named "<default column id>:<board id>".
+ * That way a column's stage can be read from its id alone, even in the history of
+ * a job whose column has since been deleted.
+ */
+export function getBoardColumnId(defaultColumnId: string, boardId: string) {
+  return `${defaultColumnId}${boardColumnSeparator}${boardId}`;
+}
+
+function getDefaultColumnId(columnId: string) {
+  return columnId.split(boardColumnSeparator)[0];
+}
+
+export function isColumnStage(columnId: string | undefined, stage: keyof typeof DEFAULT_COLUMN_IDS) {
+  return columnId !== undefined && getDefaultColumnId(columnId) === DEFAULT_COLUMN_IDS[stage];
+}
+
+/** True for the same column, or the same built-in column on another board. */
+export function isSameStage(columnId: string, otherColumnId: string) {
+  return getDefaultColumnId(columnId) === getDefaultColumnId(otherColumnId);
+}
+
 export const DEFAULT_SOURCE_IDS = {
   linkedin: "source_linkedin",
   indeed: "source_indeed",
@@ -241,14 +279,24 @@ export const DEFAULT_SOURCE_IDS = {
 
 const seededAt = "2026-01-01T00:00:00.000Z";
 
+export const defaultBoard: Board = {
+  id: DEFAULT_BOARD_ID,
+  name: "My board",
+  order: 1,
+  icon: "briefcase",
+  color: "blue",
+  createdAt: seededAt,
+  updatedAt: seededAt,
+};
+
 export const defaultColumns = [
-  { id: DEFAULT_COLUMN_IDS.wishlist, name: "Wishlist", order: 1, icon: "bookmark", color: "slate", isDefault: true, createdAt: seededAt, updatedAt: seededAt },
-  { id: DEFAULT_COLUMN_IDS.applied, name: "Applied", order: 2, icon: "send", color: "teal", isDefault: true, createdAt: seededAt, updatedAt: seededAt },
-  { id: DEFAULT_COLUMN_IDS.interview, name: "Interview", order: 3, icon: "messages", color: "blue", isDefault: true, createdAt: seededAt, updatedAt: seededAt },
-  { id: DEFAULT_COLUMN_IDS.offer, name: "Offer", order: 4, icon: "badge-check", color: "green", isDefault: true, createdAt: seededAt, updatedAt: seededAt },
-  { id: DEFAULT_COLUMN_IDS.noResponse, name: "No Response", order: 5, icon: "clock", color: "amber", isDefault: true, createdAt: seededAt, updatedAt: seededAt },
-  { id: DEFAULT_COLUMN_IDS.rejected, name: "Rejected", order: 6, icon: "circle-x", color: "red", isDefault: true, createdAt: seededAt, updatedAt: seededAt },
-  { id: DEFAULT_COLUMN_IDS.archived, name: "Archived / Expired / Deleted", order: 7, icon: "archive", color: "zinc", isDefault: true, createdAt: seededAt, updatedAt: seededAt },
+  { id: DEFAULT_COLUMN_IDS.wishlist, boardId: DEFAULT_BOARD_ID, name: "Wishlist", order: 1, icon: "bookmark", color: "slate", isDefault: true, createdAt: seededAt, updatedAt: seededAt },
+  { id: DEFAULT_COLUMN_IDS.applied, boardId: DEFAULT_BOARD_ID, name: "Applied", order: 2, icon: "send", color: "teal", isDefault: true, createdAt: seededAt, updatedAt: seededAt },
+  { id: DEFAULT_COLUMN_IDS.interview, boardId: DEFAULT_BOARD_ID, name: "Interview", order: 3, icon: "messages", color: "blue", isDefault: true, createdAt: seededAt, updatedAt: seededAt },
+  { id: DEFAULT_COLUMN_IDS.offer, boardId: DEFAULT_BOARD_ID, name: "Offer", order: 4, icon: "badge-check", color: "green", isDefault: true, createdAt: seededAt, updatedAt: seededAt },
+  { id: DEFAULT_COLUMN_IDS.noResponse, boardId: DEFAULT_BOARD_ID, name: "No Response", order: 5, icon: "clock", color: "amber", isDefault: true, createdAt: seededAt, updatedAt: seededAt },
+  { id: DEFAULT_COLUMN_IDS.rejected, boardId: DEFAULT_BOARD_ID, name: "Rejected", order: 6, icon: "circle-x", color: "red", isDefault: true, createdAt: seededAt, updatedAt: seededAt },
+  { id: DEFAULT_COLUMN_IDS.archived, boardId: DEFAULT_BOARD_ID, name: "Archived / Expired / Deleted", order: 7, icon: "archive", color: "zinc", isDefault: true, createdAt: seededAt, updatedAt: seededAt },
 ] satisfies Column[];
 
 export const defaultSources = [
@@ -268,6 +316,7 @@ export type ArchivedReason = z.infer<typeof archivedReasonSchema>;
 export type JobContactRelationshipType = z.infer<typeof jobContactRelationshipTypeSchema>;
 export type RoleType = z.infer<typeof roleTypeSchema>;
 export type ActivityType = z.infer<typeof activityTypeSchema>;
+export type Board = z.infer<typeof boardSchema>;
 export type Column = z.infer<typeof columnSchema>;
 export type Job = z.infer<typeof jobSchema>;
 export type Company = z.infer<typeof companySchema>;

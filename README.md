@@ -4,7 +4,7 @@ A local-first job application tracker that runs entirely in your browser. No acc
 
 ## Overview
 
-Applyline is a Kanban-style pipeline for tracking job applications. You drag cards through columns, log contacts, and get a metrics view of your pipeline health. Everything is stored in IndexedDB on your device.
+Applyline is a Kanban-style pipeline for tracking job applications. You drag cards through columns, log contacts, and get a metrics view of your pipeline health. Keep separate searches on separate boards. Everything is stored in IndexedDB on your device.
 
 ## Tech stack
 
@@ -15,7 +15,8 @@ Applyline is a Kanban-style pipeline for tracking job applications. You drag car
 | Database | Dexie.js (IndexedDB wrapper, live queries) |
 | UI state | Zustand (persisted via localStorage) |
 | Forms | React Hook Form + Zod |
-| Drag-and-drop | @dnd-kit (pointer + keyboard sensors) |
+| Drag-and-drop | Pragmatic drag and drop, plus a keyboard-accessible Move menu |
+| List virtualization | @tanstack/react-virtual |
 | Testing | Vitest + Testing Library + fake-indexeddb |
 
 ## Running locally
@@ -109,20 +110,25 @@ Export regularly. If you switch browsers, clear cookies, or reset the browser pr
 src/
 ├── app/                  # Next.js pages (board, metrics, contacts, settings)
 ├── components/
-│   ├── app/              # App shell, nav, theme toggle
+│   ├── app/              # App shell, nav, theme toggle, toasts, empty and error states
 │   └── ui/               # shadcn/ui base components
 ├── features/
-│   ├── jobs/             # Board, columns, job cards, drawer, forms
+│   ├── jobs/             # Board, columns, job cards, drawer, forms, move/drag/filter hooks
+│   ├── boards/           # Board switcher and dialogs
+│   ├── capture/          # Review and save drafts from the extension
+│   ├── companies/        # Company search and branding
 │   ├── contacts/         # Contact list and dialogs
 │   ├── metrics/          # KPI cards, bar charts, needs-attention table
 │   └── settings/         # Theme, storage info, import/export
 ├── lib/
 │   ├── db.ts             # Dexie database class + all CRUD operations
 │   ├── schemas.ts        # Zod schemas + TypeScript types + seed data
-│   ├── use-jobs.ts       # Live-query hook that builds BoardJob view model
+│   ├── use-jobs.tsx      # Loads the database once and shares it with every page
 │   └── backup.ts         # Export/import serialisation
 └── store/
-    └── applyline-ui-store.ts  # Zustand store (active job, dialog state)
+    ├── applyline-ui-store.ts  # Active board and job, dialog state, column sorts
+    ├── board-drag-store.ts    # Live drag state
+    └── toast-store.ts         # Pop-up messages
 extension/
 ├── manifest.json         # Manifest V3 config for local unpacked testing
 ├── src/background.ts     # Toolbar click injection + Applyline handoff
@@ -142,7 +148,9 @@ npm run test:run
 |---|---|
 | `src/lib/schemas.test.ts` | Zod schema validation (required fields, URL/email formats, cross-field rules) |
 | `src/features/jobs/job-helpers.test.ts` | Text/URL normalisation, stale-job detection, duplicate detection, source inference |
-| `src/features/metrics/metrics-utils.test.ts` | KPI calculations, rate formulas, stale-job counts, top-source/tag ranking |
+| `src/features/capture/capture-page.test.tsx` | Loading, editing, retrying and saving extension drafts |
+| `src/features/jobs/job-drawer.test.tsx` | Editing, duplicate warning, deleting, closing on navigation |
+| `src/features/metrics/metrics.test.ts` | KPI calculations, rate formulas, stale-job counts, top-source/tag ranking |
 | `src/lib/db.test.ts` | `moveJobToColumn` integration — column updates, timestamp writes, `appliedAt`/`rejectedAt` side-effects, activity creation |
 
 ## Future roadmap

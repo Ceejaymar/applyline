@@ -11,14 +11,15 @@ import {
   UserRound,
 } from "lucide-react";
 
+import { EmptyState } from "@/components/app/empty-state";
+import { ErrorPanel } from "@/components/app/error-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { ContactDetailDialog } from "@/features/contacts/contact-detail-dialog";
 import { ContactFormDialog } from "@/features/contacts/contact-form-dialog";
-import { JobDrawer } from "@/features/jobs/job-drawer";
 import type { Company, Contact, JobContact } from "@/lib/schemas";
-import { useBoardData, type BoardJob } from "@/lib/use-jobs";
+import { useBoardData } from "@/lib/use-jobs";
 import { useApplylineUiStore } from "@/store/applyline-ui-store";
 
 type ContactRow = {
@@ -144,41 +145,8 @@ function ContactTable({
   );
 }
 
-function EmptyContacts({ onCreate }: { onCreate: () => void }) {
-  return (
-    <section className="grid min-h-80 place-items-center rounded-lg border border-dashed bg-card/70 p-8 text-center">
-      <div className="grid place-items-center gap-3">
-        <div className="grid size-11 place-items-center rounded-md bg-secondary">
-          <UserRound className="size-5 text-muted-foreground" />
-        </div>
-        <div>
-          <h2 className="text-sm font-semibold">No contacts yet</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Create contacts here or link them from application details.
-          </p>
-        </div>
-        <Button onClick={onCreate}>
-          <Plus />
-          Create contact
-        </Button>
-      </div>
-    </section>
-  );
-}
-
 export function ContactsPage() {
-  const {
-    activities,
-    columns,
-    companies,
-    contacts,
-    jobContacts,
-    jobs,
-    sources,
-    isLoading,
-    error,
-  } = useBoardData();
-  const activeJobId = useApplylineUiStore((state) => state.activeJobId);
+  const { companies, contacts, error, isLoading, jobContacts, jobs } = useBoardData();
   const openJob = useApplylineUiStore((state) => state.openJob);
   const [search, setSearch] = useState("");
   const [companyFilter, setCompanyFilter] = useState("");
@@ -210,7 +178,6 @@ export function ContactsPage() {
   }, [companyFilter, rows, search]);
   const viewingContact =
     contacts.find((contact) => contact.id === viewingContactId) ?? editingContact ?? null;
-  const activeJob = jobs.find((job) => job.id === activeJobId) ?? null;
 
   function openCreateDialog() {
     setEditingContact(null);
@@ -228,11 +195,7 @@ export function ContactsPage() {
   }
 
   if (error) {
-    return (
-      <div className="rounded-lg border bg-card p-5 text-sm text-destructive shadow-sm">
-        {error.message}
-      </div>
-    );
+    return <ErrorPanel message={error.message} />;
   }
 
   return (
@@ -284,17 +247,23 @@ export function ContactsPage() {
           ))}
         </div>
       ) : contacts.length === 0 ? (
-        <EmptyContacts onCreate={openCreateDialog} />
+        <EmptyState
+          action={
+            <Button onClick={openCreateDialog}>
+              <Plus />
+              Create contact
+            </Button>
+          }
+          description="Create contacts here or link them from application details."
+          icon={UserRound}
+          title="No contacts yet"
+        />
       ) : filteredRows.length === 0 ? (
-        <section className="grid min-h-72 place-items-center rounded-lg border border-dashed bg-card/70 p-8 text-center">
-          <div>
-            <BriefcaseBusiness className="mx-auto size-8 text-muted-foreground" />
-            <h2 className="mt-3 text-sm font-semibold">No contacts match those filters</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Try a different search or company filter.
-            </p>
-          </div>
-        </section>
+        <EmptyState
+          description="Try a different search or company filter."
+          icon={BriefcaseBusiness}
+          title="No contacts match those filters"
+        />
       ) : (
         <ContactTable
           onEdit={openEditDialog}
@@ -330,16 +299,6 @@ export function ContactsPage() {
         }}
         onOpenJob={openRelatedJob}
         open={Boolean(viewingContactId)}
-      />
-      <JobDrawer
-        activities={activities}
-        columns={columns}
-        companies={companies}
-        contacts={contacts}
-        job={activeJob}
-        jobContacts={jobContacts}
-        jobs={jobs}
-        sources={sources}
       />
     </div>
   );

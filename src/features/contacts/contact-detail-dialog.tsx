@@ -1,7 +1,10 @@
 "use client";
 
-import { ExternalLink, Mail, Pencil, Trash2 } from "lucide-react";
+import { ExternalLink, Mail, Pencil } from "lucide-react";
 
+import { ConfirmDeleteButton } from "@/components/app/confirm-delete-button";
+import { DetailItem } from "@/components/app/detail-item";
+import { EmptyNote } from "@/components/app/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,7 +15,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { deleteContactPermanently } from "@/lib/db";
-import type { Company, Contact, JobContact, JobContactRelationshipType } from "@/lib/schemas";
+import { relationshipLabels } from "@/lib/labels";
+import type { Company, Contact, JobContact } from "@/lib/schemas";
 import type { BoardJob } from "@/lib/use-jobs";
 
 type ContactDetailDialogProps = {
@@ -25,25 +29,6 @@ type ContactDetailDialogProps = {
   onOpenJob: (jobId: string) => void;
   open: boolean;
 };
-
-const relationshipLabels: Record<JobContactRelationshipType, string> = {
-  employee: "Employee",
-  hiring_manager: "Hiring manager",
-  other: "Other",
-  recruiter: "Recruiter",
-  referral: "Referral",
-};
-
-function DetailItem({ label, value }: { label: string; value?: string }) {
-  return (
-    <div className="rounded-md border bg-background/55 p-3">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </p>
-      <p className="mt-1 min-h-5 text-sm">{value || "Not set"}</p>
-    </div>
-  );
-}
 
 export function ContactDetailDialog({
   companiesById,
@@ -158,9 +143,7 @@ export function ContactDetailDialog({
                   ))}
                 </div>
               ) : (
-                <p className="rounded-md border border-dashed bg-background/55 p-3 text-sm text-muted-foreground">
-                  This contact is not linked to any jobs yet.
-                </p>
+                <EmptyNote>This contact is not linked to any jobs yet.</EmptyNote>
               )}
             </section>
 
@@ -172,10 +155,7 @@ export function ContactDetailDialog({
             </section>
 
             <div className="flex justify-between border-t pt-4">
-              <Button onClick={onDelete} variant="destructive">
-                <Trash2 />
-                Delete
-              </Button>
+              <ConfirmDeleteButton key={contact.id} onDelete={onDelete} />
               <Button onClick={() => onEdit(contact)} variant="outline">
                 <Pencil />
                 Edit

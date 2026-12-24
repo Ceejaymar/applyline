@@ -1,6 +1,7 @@
-import { DEFAULT_COLUMN_IDS, type Column, type Source } from "@/lib/schemas";
-import type { BoardJob } from "@/lib/use-jobs";
 import { getJobStatusDate, isNoUpdate14DaysJob } from "@/features/jobs/job-helpers";
+import { isAppliedJob, toRate } from "@/features/metrics/metric-helpers";
+import { isColumnStage, type Column, type Source } from "@/lib/schemas";
+import type { BoardJob } from "@/lib/use-jobs";
 
 export type CountDatum = {
   color?: string;
@@ -46,6 +47,7 @@ export type MetricsSummary = {
   offerRate: number;
   pendingCount: number;
   rejectionCount: number;
+  respondedJobCount: number;
   responseRate: number;
   sourceConversion: SourceConversionDatum[];
   staleJobCount: number;
@@ -55,10 +57,9 @@ export type MetricsSummary = {
   weeklyActivity: WeeklyDatum[];
 };
 
-const laterStageColumnIds = new Set<string>([
-  DEFAULT_COLUMN_IDS.interview,
-  DEFAULT_COLUMN_IDS.offer,
-]);
+function isLaterStageJob(job: BoardJob) {
+  return isColumnStage(job.columnId, "interview") || isColumnStage(job.columnId, "offer");
+}
 
 function startOfWeek(date: Date) {
   const nextDate = new Date(date);
@@ -70,10 +71,6 @@ function startOfWeek(date: Date) {
 
 function startOfMonth(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), 1);
-}
-
-function isAppliedJob(job: BoardJob) {
-  return Boolean(job.appliedAt) || job.columnId !== DEFAULT_COLUMN_IDS.wishlist;
 }
 
 function getAppliedCountSince(jobs: BoardJob[], startDate: Date, now: Date) {
@@ -88,10 +85,6 @@ function getAppliedCountSince(jobs: BoardJob[], startDate: Date, now: Date) {
     const appliedTime = new Date(job.appliedAt).getTime();
     return appliedTime >= startTime && appliedTime <= nowTime ? count + 1 : count;
   }, 0);
-}
-
-function toRate(numerator: number, denominator: number) {
-  return denominator === 0 ? 0 : Math.round((numerator / denominator) * 100);
 }
 
 function topCounts(entries: Array<{ id: string; label: string }>, limit = 5) {
@@ -148,7 +141,7 @@ function getSourceConversion(
 
     const entry = bySource.get(sourceId) ?? { id: sourceId, label, applied: 0, interviews: 0 };
     entry.applied += 1;
-    if (laterStageColumnIds.has(job.columnId)) {
+    if (isLaterStageJob(job)) {
       entry.interviews += 1;
     }
     bySource.set(sourceId, entry);
@@ -195,15 +188,16 @@ export function calculateMetrics({
   now?: Date;
   sources: Source[];
 }): MetricsSummary {
-  const columnsById = new Map(columns.map((column) => [column.id, column]));
   const sourcesById = new Map(sources.map((source) => [source.id, source]));
   const totalStatusMs = jobs.reduce((sum, job) => {
     return sum + Math.max(0, now.getTime() - new Date(getJobStatusDate(job)).getTime());
   }, 0);
   const appliedJobCount = jobs.filter(isAppliedJob).length;
-  const interviewJobCount = jobs.filter((job) => laterStageColumnIds.has(job.columnId)).length;
-  const offerJobCount = jobs.filter((job) => job.columnId === DEFAULT_COLUMN_IDS.offer).length;
-  const rejectionCount = jobs.filter((job) => job.columnId === DEFAULT_COLUMN_IDS.rejected).length;
+  const interviewJobCount = jobs.filter(isLaterStageJob).length;
+  const offerJobCount = jobs.filter((job) => isColumnStage(job.columnId, "offer")).length;
+  const rejectionCount = jobs.filter((job) => isColumnStage(job.columnId, "rejected")).length;
+  // interviewJobCount already includes offers.
+  const respondedJobCount = interviewJobCount + rejectionCount;
   const needsAttention = jobs
     .filter((job) => isNoUpdate14DaysJob(job, now))
     .toSorted(
@@ -221,16 +215,14 @@ export function calculateMetrics({
   const movedJobs = jobs.filter(
     (job) =>
       job.appliedAt &&
-      job.columnId !== DEFAULT_COLUMN_IDS.wishlist &&
-      job.columnId !== DEFAULT_COLUMN_IDS.applied,
+      !isColumnStage(job.columnId, "wishlist") &&
+      !isColumnStage(job.columnId, "applied"),
   );
 
   // Jobs currently in interview or offer with appliedAt set
   const interviewedJobs = jobs.filter(
-    (job) => job.appliedAt && laterStageColumnIds.has(job.columnId),
+    (job) => job.appliedAt && isLaterStageJob(job),
   );
-
-  void columnsById;
 
   return {
     applicationsThisMonth: getAppliedCountSince(jobs, startOfMonth(now), now),
@@ -249,14 +241,15 @@ export function calculateMetrics({
       value: jobs.filter((job) => job.columnId === column.id).length,
     })),
     needsAttention,
-    noResponseCount: jobs.filter((job) => job.columnId === DEFAULT_COLUMN_IDS.noResponse).length,
+    noResponseCount: jobs.filter((job) => isColumnStage(job.columnId, "noResponse")).length,
     offerJobCount,
     offerRate: toRate(offerJobCount, appliedJobCount),
     pendingCount: jobs.filter(
-      (job) => job.appliedAt && job.columnId === DEFAULT_COLUMN_IDS.applied,
+      (job) => job.appliedAt && isColumnStage(job.columnId, "applied"),
     ).length,
     rejectionCount,
-    responseRate: toRate(interviewJobCount + offerJobCount + rejectionCount, appliedJobCount),
+    respondedJobCount,
+    responseRate: toRate(respondedJobCount, appliedJobCount),
     sourceConversion: getSourceConversion(jobs, sourcesById),
     staleJobCount: needsAttention.length,
     topSources: topCounts(

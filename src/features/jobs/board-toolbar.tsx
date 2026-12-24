@@ -1,48 +1,40 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Plus, Search, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { emptyBoardFilters, type BoardFilters } from "@/features/jobs/use-board-filters";
 import type { Source } from "@/lib/schemas";
 
 type BoardToolbarProps = {
-  computedFilter: string;
+  boardSwitcher: ReactNode;
+  filters: BoardFilters;
   jobCount: number;
-  onComputedFilterChange: (value: string) => void;
   onCreateColumn: () => void;
-  onSearchChange: (value: string) => void;
-  onSourceChange: (value: string) => void;
-  onTagChange: (value: string) => void;
-  search: string;
-  selectedSource: string;
-  selectedTag: string;
+  onFiltersChange: (changes: Partial<BoardFilters>) => void;
   sources: Source[];
   tags: string[];
 };
 
 export function BoardToolbar({
-  computedFilter,
+  boardSwitcher,
+  filters,
   jobCount,
-  onComputedFilterChange,
   onCreateColumn,
-  onSearchChange,
-  onSourceChange,
-  onTagChange,
-  search,
-  selectedSource,
-  selectedTag,
+  onFiltersChange,
   sources,
   tags,
 }: BoardToolbarProps) {
-  const hasFilters = Boolean(search || selectedSource || selectedTag || computedFilter);
+  const hasFilters = Object.values(filters).some(Boolean);
 
   return (
     <div className="grid gap-4">
       <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-normal">Board</h1>
+        <div className="min-w-0 lg:shrink-0">
+          <h1 className="text-2xl font-semibold tracking-normal">{boardSwitcher}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {jobCount === 1 ? "1 application in motion" : `${jobCount} applications in motion`}
           </p>
@@ -53,16 +45,16 @@ export function BoardToolbar({
             <Input
               aria-label="Search applications"
               className="pl-9"
-              onChange={(event) => onSearchChange(event.target.value)}
+              onChange={(event) => onFiltersChange({ search: event.target.value })}
               placeholder="Search jobs or companies"
-              value={search}
+              value={filters.search}
             />
           </div>
           <Select
             aria-label="Filter by tag"
             className="w-full sm:w-40"
-            onChange={(event) => onTagChange(event.target.value)}
-            value={selectedTag}
+            onChange={(event) => onFiltersChange({ tag: event.target.value })}
+            value={filters.tag}
           >
             <option value="">All tags</option>
             {tags.map((tag) => (
@@ -74,8 +66,8 @@ export function BoardToolbar({
           <Select
             aria-label="Filter by source"
             className="w-full sm:w-44"
-            onChange={(event) => onSourceChange(event.target.value)}
-            value={selectedSource}
+            onChange={(event) => onFiltersChange({ sourceId: event.target.value })}
+            value={filters.sourceId}
           >
             <option value="">All sources</option>
             {sources.map((source) => (
@@ -87,8 +79,10 @@ export function BoardToolbar({
           <Select
             aria-label="Computed filters"
             className="w-full sm:w-44"
-            onChange={(event) => onComputedFilterChange(event.target.value)}
-            value={computedFilter}
+            onChange={(event) =>
+              onFiltersChange({ activity: event.target.value as BoardFilters["activity"] })
+            }
+            value={filters.activity}
           >
             <option value="">All activity</option>
             <option value="no-update-14-days">No update 14+ days</option>
@@ -96,12 +90,7 @@ export function BoardToolbar({
           {hasFilters ? (
             <Button
               aria-label="Clear filters"
-              onClick={() => {
-                onSearchChange("");
-                onSourceChange("");
-                onTagChange("");
-                onComputedFilterChange("");
-              }}
+              onClick={() => onFiltersChange(emptyBoardFilters)}
               size="icon"
               title="Clear filters"
               variant="outline"

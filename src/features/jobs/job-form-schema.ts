@@ -40,6 +40,9 @@ export const jobFormSchema = z.object({
   }
 });
 
+/** Stands in for a captured source that will only be created when the job is saved. */
+export const NEW_SOURCE_ID = "new-source";
+
 export type JobFormValues = z.infer<typeof jobFormSchema>;
 
 export const emptyJobFormValues: JobFormValues = {
@@ -60,7 +63,7 @@ export const emptyJobFormValues: JobFormValues = {
   appliedAt: "",
 };
 
-function emptyToUndefined(value?: string) {
+export function emptyToUndefined(value?: string) {
   const nextValue = value?.trim();
   return nextValue ? nextValue : undefined;
 }

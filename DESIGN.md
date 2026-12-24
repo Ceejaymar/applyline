@@ -207,10 +207,12 @@ The primary unit of the interface. Information-dense, horizontally compact, vert
 
 - **Shape:** 8px radius (`rounded-md`), white background in light mode / Ink Surface in dark
 - **Accent stripe:** 4px left border in column accent color (amber/blue/green/etc.) — the only expressive color on the card
-- **Shadow:** Ambient Rest at rest; Soft Hover on pointer hover; `rotate-1 shadow-2xl` during drag overlay
+- **Shadow:** None. Hover is a border tint and a 2px lift
 - **Padding:** 12px all sides, 14px left (offset for accent stripe)
-- **Hierarchy:** Job title (Title, 14px/600), Company name (Label, 12px/400, muted), Source chip (Label, 11px/500, muted), Tag badges (Micro, 10px), Timestamp (Micro, 11px/500, secondary surface background)
-- **Drag handle:** Ghost icon button (GripVertical), visible on group hover only
+- **Hierarchy:** Job title (Title, 14px/600), Company name (13px/400, foreground at 80%), Tag badges (Micro, 10px), Timestamp (12px/400, foreground at 80%)
+- **Dragging:** The whole card is the handle. The source card dims to 40% while a snapshot follows the pointer
+- **Drop feedback:** 2px Ocean Slate line in manually ordered columns; column highlight only when dates decide the order. A brief ring marks where the card landed
+- **Actions:** Move, open posting, delete. Visible on hover and keyboard focus
 
 ### Inputs / Fields
 

@@ -74,8 +74,7 @@ describe("jobSchema", () => {
   });
 
   it("defaults tags to empty array when omitted", () => {
-    const { tags: _, ...withoutTags } = valid;
-    expect(jobSchema.parse(withoutTags).tags).toEqual([]);
+    expect(jobSchema.parse({ ...valid, tags: undefined }).tags).toEqual([]);
   });
 });
 

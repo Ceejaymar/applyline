@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { liveQuery } from "dexie";
 
 import { getDatabase, initializeDatabase } from "@/lib/db";
 import type {
   Activity,
+  Board,
   Column,
   Company,
   Contact,
@@ -13,8 +14,11 @@ import type {
   JobContact,
   Source,
 } from "@/lib/schemas";
+import { reuseUnchangedRecords } from "@/lib/reuse-unchanged-records";
 
 export type BoardJob = Job & {
+  /** Only set when there is more than one board to tell apart. */
+  boardName?: string;
   columnColor?: string;
   columnIcon?: string;
   columnName: string;
@@ -29,6 +33,7 @@ export type BoardJob = Job & {
 
 type BoardData = {
   activities: Activity[];
+  boards: Board[];
   columns: Column[];
   companies: Company[];
   contacts: Contact[];
@@ -39,6 +44,7 @@ type BoardData = {
 
 const emptyBoardData: BoardData = {
   activities: [],
+  boards: [],
   columns: [],
   companies: [],
   contacts: [],
@@ -47,10 +53,23 @@ const emptyBoardData: BoardData = {
   sources: [],
 };
 
-export const BOARD_DATA_MODE = "local" as const;
-
-function sortByOrder(a: Column, b: Column) {
+function sortByOrder(a: Board | Column, b: Board | Column) {
   return a.order - b.order;
+}
+
+// Every write re-reads all tables, which creates new objects for every record.
+// Keeping the old object for unchanged records lets memoized cards skip rendering.
+function reuseUnchangedBoardData(current: BoardData, next: BoardData): BoardData {
+  return {
+    activities: reuseUnchangedRecords(current.activities, next.activities),
+    boards: reuseUnchangedRecords(current.boards, next.boards),
+    columns: reuseUnchangedRecords(current.columns, next.columns),
+    companies: reuseUnchangedRecords(current.companies, next.companies),
+    contacts: reuseUnchangedRecords(current.contacts, next.contacts),
+    jobContacts: reuseUnchangedRecords(current.jobContacts, next.jobContacts),
+    jobs: reuseUnchangedRecords(current.jobs, next.jobs),
+    sources: reuseUnchangedRecords(current.sources, next.sources),
+  };
 }
 
 function useLocalBoardData() {
@@ -71,9 +90,10 @@ function useLocalBoardData() {
 
       subscription = liveQuery(async () => {
         const db = getDatabase();
-        const [activities, columns, companies, contacts, jobContacts, jobs, sources] =
+        const [activities, boards, columns, companies, contacts, jobContacts, jobs, sources] =
           await Promise.all([
             db.activities.toArray(),
+            db.boards.toArray(),
             db.columns.toArray(),
             db.companies.toArray(),
             db.contacts.toArray(),
@@ -82,23 +102,28 @@ function useLocalBoardData() {
             db.sources.toArray(),
           ]);
         const companiesById = new Map(companies.map((company) => [company.id, company]));
+        const boardsById = new Map(boards.map((board) => [board.id, board]));
         const columnsById = new Map(columns.map((column) => [column.id, column]));
         const sourcesById = new Map(sources.map((source) => [source.id, source]));
 
         return {
           activities,
+          boards: boards.toSorted(sortByOrder),
           columns: columns.toSorted(sortByOrder),
           companies,
           contacts,
           jobContacts,
           jobs: jobs.map((job) => {
+            const column = columnsById.get(job.columnId);
             const company = companiesById.get(job.companyId);
 
             return {
               ...job,
-              columnColor: columnsById.get(job.columnId)?.color,
-              columnIcon: columnsById.get(job.columnId)?.icon,
-              columnName: columnsById.get(job.columnId)?.name ?? "Unknown",
+              boardName:
+                boards.length > 1 && column ? boardsById.get(column.boardId)?.name : undefined,
+              columnColor: column?.color,
+              columnIcon: column?.icon,
+              columnName: column?.name ?? "Unknown",
               companyBrandColor: company?.brandColor,
               companyDomain: company?.domain,
               companyIconUrl: company?.iconUrl,
@@ -112,7 +137,7 @@ function useLocalBoardData() {
         };
       }).subscribe({
         next: (nextData) => {
-          setData(nextData);
+          setData((currentData) => reuseUnchangedBoardData(currentData, nextData));
           setIsLoading(false);
         },
         error: (nextError) => {
@@ -133,15 +158,22 @@ function useLocalBoardData() {
     };
   }, []);
 
-  return { ...data, isLoading, error };
+  return useMemo(() => ({ ...data, isLoading, error }), [data, error, isLoading]);
+}
+
+const BoardDataContext = createContext<ReturnType<typeof useLocalBoardData> | null>(null);
+
+/** Reads the database once for the whole app, so changing pages doesn't read it again. */
+export function BoardDataProvider({ children }: { children: ReactNode }) {
+  return <BoardDataContext value={useLocalBoardData()}>{children}</BoardDataContext>;
 }
 
 export function useBoardData() {
-  return useLocalBoardData();
-}
+  const boardData = useContext(BoardDataContext);
 
-export function useJobs() {
-  const { jobs, isLoading, error } = useBoardData();
+  if (!boardData) {
+    throw new Error("useBoardData must be used inside BoardDataProvider.");
+  }
 
-  return { jobs, isLoading, error };
+  return boardData;
 }

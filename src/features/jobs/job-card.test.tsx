@@ -2,10 +2,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DEFAULT_COLUMN_IDS } from "@/lib/schemas";
+import { DEFAULT_COLUMN_IDS, defaultColumns } from "@/lib/schemas";
 import type { BoardJob } from "@/lib/use-jobs";
 
 import { JobCardSurface } from "./job-card";
+import { JobMoveMenu } from "./job-move-menu";
 
 function makeJob(overrides: Partial<BoardJob> = {}): BoardJob {
   const now = "2026-05-13T12:00:00.000Z";
@@ -72,5 +73,63 @@ describe("JobCardSurface", () => {
     await user.click(screen.getByRole("heading", { name: job.title }));
 
     expect(openJob).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["{Enter}", " "])("opens the job drawer from the keyboard with %j", async (key) => {
+    const user = userEvent.setup();
+    const openJob = vi.fn();
+
+    render(<JobCardSurface job={makeJob()} onOpen={openJob} />);
+
+    await user.tab();
+    await user.keyboard(key);
+
+    expect(openJob).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("JobMoveMenu", () => {
+  function renderMenu(canReorder: boolean) {
+    const onMove = vi.fn();
+
+    render(
+      <JobMoveMenu
+        canReorder={canReorder}
+        columnId={DEFAULT_COLUMN_IDS.wishlist}
+        columns={defaultColumns}
+        isFirst
+        isLast={false}
+        jobTitle="Engineer"
+        onMove={onMove}
+      />,
+    );
+
+    return onMove;
+  }
+
+  it("moves a job to another column using only the keyboard", async () => {
+    const user = userEvent.setup();
+    const onMove = renderMenu(false);
+    const applied = defaultColumns.find((column) => column.id === DEFAULT_COLUMN_IDS.applied)!;
+
+    await user.tab();
+    await user.keyboard("{Enter}");
+
+    expect(screen.queryByRole("menuitem", { name: "Move up" })).not.toBeInTheDocument();
+    screen.getByRole("menuitem", { name: applied.name }).focus();
+    await user.keyboard("{Enter}");
+
+    expect(onMove).toHaveBeenCalledWith({ columnId: applied.id, type: "column" });
+  });
+
+  it("offers reordering in manually ordered columns", async () => {
+    const user = userEvent.setup();
+    const onMove = renderMenu(true);
+
+    await user.click(screen.getByRole("button", { name: "Move Engineer" }));
+
+    expect(screen.getByRole("menuitem", { name: "Move up" })).toHaveAttribute("data-disabled");
+    await user.click(screen.getByRole("menuitem", { name: "Move down" }));
+    expect(onMove).toHaveBeenCalledWith({ type: "down" });
   });
 });
