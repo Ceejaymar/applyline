@@ -52,14 +52,17 @@ describe("JobCardSurface", () => {
   it("opens the posting without opening the job drawer", async () => {
     const user = userEvent.setup();
     const openJob = vi.fn();
-    const openWindow = vi.spyOn(window, "open").mockImplementation(() => null);
     const job = makeJob();
 
     render(<JobCardSurface job={job} onOpen={openJob} />);
 
-    await user.click(screen.getByRole("button", { name: `Open posting for ${job.title}` }));
+    const link = screen.getByRole("link", { name: `Open posting for ${job.title}` });
 
-    expect(openWindow).toHaveBeenCalledWith(job.link, "_blank", "noopener,noreferrer");
+    expect(link).toHaveAttribute("href", job.link);
+    expect(link).toHaveAttribute("target", "_blank");
+    // Otherwise a small slip of the mouse drags the link instead of opening it.
+    expect(link).toHaveAttribute("draggable", "false");
+    await user.click(link);
     expect(openJob).not.toHaveBeenCalled();
   });
 

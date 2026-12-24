@@ -9,7 +9,7 @@ import { useForm } from "react-hook-form";
 import { ConfirmDeleteButton } from "@/components/app/confirm-delete-button";
 import { RevealOnMount } from "@/components/app/reveal-on-mount";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -148,15 +148,16 @@ function JobDrawerContent({ job }: { job: BoardJob }) {
               </Button>
             ) : null}
             {job.link ? (
-              <Button
+              <a
                 aria-label="Open posting"
-                onClick={() => window.open(job.link, "_blank", "noopener,noreferrer")}
-                size="icon"
+                className={buttonVariants({ size: "icon", variant: "outline" })}
+                href={job.link}
+                rel="noopener noreferrer"
+                target="_blank"
                 title="Open posting"
-                variant="outline"
               >
                 <ExternalLink />
-              </Button>
+              </a>
             ) : null}
             <Button
               aria-label={isEditing ? "Cancel edit" : "Edit job"}
