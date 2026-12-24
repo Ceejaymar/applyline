@@ -134,24 +134,24 @@ export function JobCardSurface({
       {hasActions && !isConfirmingDelete ? (
         <div
           className="pointer-events-none absolute right-2 top-2 flex items-center gap-px rounded-md border border-border/40 bg-card/80 px-0.5 py-0.5 opacity-0 backdrop-blur-sm transition-opacity duration-150 has-[:focus-visible]:pointer-events-auto has-[[data-state=open]]:pointer-events-auto has-[:focus-visible]:opacity-100 has-[[data-state=open]]:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-visible:pointer-events-auto group-focus-visible:opacity-100 group-data-[drag-preview]:hidden motion-reduce:transition-none"
+          data-card-actions
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
         >
           {moveMenu}
           {job.link ? (
-            <button
+            <a
               aria-label={`Open posting for ${job.title}`}
               className="grid size-7 place-items-center rounded text-muted-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              onClick={(e) => {
-                e.stopPropagation();
-                window.open(job.link, "_blank", "noopener,noreferrer");
-              }}
-              onKeyDown={(e) => e.stopPropagation()}
+              // Links are draggable by default, and a drag would swallow the click.
+              draggable={false}
+              href={job.link}
+              rel="noopener noreferrer"
+              target="_blank"
               title={`Open posting for ${job.title}`}
-              type="button"
             >
               <ExternalLink className="size-4" />
-            </button>
+            </a>
           ) : null}
           {onDelete ? (
             <button
@@ -175,6 +175,7 @@ export function JobCardSurface({
       {isConfirmingDelete ? (
         <div
           className="absolute right-2 top-2 flex items-center gap-1 rounded-md border border-border/40 bg-card/80 px-1.5 py-1 backdrop-blur-sm"
+          data-card-actions
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
         >
@@ -265,16 +266,29 @@ export const JobCard = memo(function JobCard({
       return;
     }
 
-    return draggable({
+    let isPressingAction = false;
+    const onPointerDown = ({ target }: PointerEvent) => {
+      isPressingAction =
+        target instanceof Element && Boolean(target.closest("[data-card-actions]"));
+    };
+    const stopDragging = draggable({
       element: card,
-      // Pressing the move button opens its menu; don't also start a drag.
-      canDrag: () => !card.querySelector("[data-state=open]"),
+      // The mouse often moves slightly during a click. On a button that must not start
+      // a drag, because the browser then drops the click.
+      canDrag: () => !isPressingAction && !card.querySelector("[data-state=open]"),
       getInitialData: () => getJobDragData(job.id),
       // The browser snapshots the card for the drag image, so hide its buttons first.
       onGenerateDragPreview: () => card.setAttribute("data-drag-preview", ""),
       onDragStart: () => card.removeAttribute("data-drag-preview"),
       onDrop: () => card.removeAttribute("data-drag-preview"),
     });
+
+    card.addEventListener("pointerdown", onPointerDown, { capture: true });
+
+    return () => {
+      card.removeEventListener("pointerdown", onPointerDown, { capture: true });
+      stopDragging();
+    };
   }, [job.id]);
 
   useEffect(() => {
