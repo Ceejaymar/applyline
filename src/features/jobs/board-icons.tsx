@@ -1,4 +1,5 @@
-import type { LucideIcon } from "lucide-react";
+import { createElement } from "react";
+import type { LucideIcon, LucideProps } from "lucide-react";
 import {
   Archive,
   BadgeCheck,
@@ -25,6 +26,9 @@ import {
   Target,
   UserPlus,
 } from "lucide-react";
+
+import { getAccentColor } from "@/lib/accent-colors";
+import { cn } from "@/lib/utils";
 
 export const boardIconOptions = [
   { value: "archive", label: "Archive", icon: Archive },
@@ -53,55 +57,35 @@ export const boardIconOptions = [
   { value: "user-plus", label: "User plus", icon: UserPlus },
 ] satisfies Array<{ value: string; label: string; icon: LucideIcon }>;
 
-export const columnColorOptions = [
-  { value: "slate", label: "Slate", className: "bg-slate-400" },
-  { value: "violet", label: "Violet", className: "bg-violet-500" },
-  { value: "blue", label: "Blue", className: "bg-blue-500" },
-  { value: "teal", label: "Teal", className: "bg-teal-500" },
-  { value: "green", label: "Green", className: "bg-emerald-500" },
-  { value: "amber", label: "Amber", className: "bg-amber-400" },
-  { value: "red", label: "Red", className: "bg-rose-500" },
-  { value: "zinc", label: "Zinc", className: "bg-zinc-400" },
-] as const;
+const iconsByValue = new Map<string, LucideIcon>(
+  boardIconOptions.map(({ icon, value }) => [value, icon]),
+);
 
-export const columnTint: Record<string, string> = {
-  amber: "text-amber-600 bg-amber-500/10 border-amber-500/15",
-  blue: "text-blue-600 bg-blue-500/10 border-blue-500/15",
-  green: "text-emerald-600 bg-emerald-500/10 border-emerald-500/15",
-  red: "text-rose-600 bg-rose-500/10 border-rose-500/15",
-  slate: "text-slate-600 bg-slate-500/10 border-slate-500/15",
-  teal: "text-teal-600 bg-teal-500/10 border-teal-500/15",
-  violet: "text-violet-600 bg-violet-500/10 border-violet-500/15",
-  zinc: "text-zinc-600 bg-zinc-500/10 border-zinc-500/15",
-};
+/** The icon saved on a board, column, or source. */
+export function BoardIcon({ name, ...props }: LucideProps & { name?: string }) {
+  return createElement(iconsByValue.get(name ?? "") ?? BriefcaseBusiness, props);
+}
 
-const iconMap: Record<string, LucideIcon> = {
-  archive: Archive,
-  "badge-check": BadgeCheck,
-  bookmark: Bookmark,
-  briefcase: BriefcaseBusiness,
-  "calendar-days": CalendarDays,
-  "check-circle": CheckCircle2,
-  "circle-help": CircleHelp,
-  "circle-x": CircleX,
-  clock: Clock,
-  globe: Globe,
-  inbox: Inbox,
-  layers: Layers,
-  linkedin: Linkedin,
-  "list-plus": ListPlus,
-  mail: Mail,
-  messages: MessagesSquare,
-  "pencil-line": PencilLine,
-  rocket: Rocket,
-  search: Search,
-  send: Send,
-  sprout: Sprout,
-  star: Star,
-  target: Target,
-  "user-plus": UserPlus,
-};
-
-export function getBoardIcon(icon?: string) {
-  return icon ? iconMap[icon] ?? BriefcaseBusiness : BriefcaseBusiness;
+/** A board or column icon in a square tinted with its accent color. */
+export function BoardIconTile({
+  className,
+  color,
+  icon,
+}: {
+  /** Sizes the square, and the icon through [&_svg]. */
+  className: string;
+  color?: string;
+  icon?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "grid shrink-0 place-items-center rounded-md border",
+        (getAccentColor(color) ?? getAccentColor("violet"))?.tint,
+        className,
+      )}
+    >
+      <BoardIcon name={icon} />
+    </span>
+  );
 }

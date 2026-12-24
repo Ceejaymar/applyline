@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { liveQuery } from "dexie";
 
 import { getDatabase, initializeDatabase } from "@/lib/db";
@@ -52,8 +52,6 @@ const emptyBoardData: BoardData = {
   jobs: [],
   sources: [],
 };
-
-export const BOARD_DATA_MODE = "local" as const;
 
 function sortByOrder(a: Board | Column, b: Board | Column) {
   return a.order - b.order;
@@ -160,15 +158,22 @@ function useLocalBoardData() {
     };
   }, []);
 
-  return { ...data, isLoading, error };
+  return useMemo(() => ({ ...data, isLoading, error }), [data, error, isLoading]);
+}
+
+const BoardDataContext = createContext<ReturnType<typeof useLocalBoardData> | null>(null);
+
+/** Reads the database once for the whole app, so changing pages doesn't read it again. */
+export function BoardDataProvider({ children }: { children: ReactNode }) {
+  return <BoardDataContext value={useLocalBoardData()}>{children}</BoardDataContext>;
 }
 
 export function useBoardData() {
-  return useLocalBoardData();
-}
+  const boardData = useContext(BoardDataContext);
 
-export function useJobs() {
-  const { jobs, isLoading, error } = useBoardData();
+  if (!boardData) {
+    throw new Error("useBoardData must be used inside BoardDataProvider.");
+  }
 
-  return { jobs, isLoading, error };
+  return boardData;
 }

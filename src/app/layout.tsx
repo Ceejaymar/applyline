@@ -3,6 +3,9 @@ import type { Metadata } from "next";
 import { AppShell } from "@/components/app/app-shell";
 import { StoragePersistenceManager } from "@/components/app/storage-persistence-manager";
 import { ThemeProvider } from "@/components/app/theme-provider";
+import { Toaster } from "@/components/app/toaster";
+import { JobDrawer } from "@/features/jobs/job-drawer";
+import { BoardDataProvider } from "@/lib/use-jobs";
 
 import "./globals.css";
 
@@ -21,7 +24,11 @@ export default function RootLayout({
       <body>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           <StoragePersistenceManager />
-          <AppShell>{children}</AppShell>
+          <BoardDataProvider>
+            <AppShell>{children}</AppShell>
+            <JobDrawer />
+          </BoardDataProvider>
+          <Toaster />
         </ThemeProvider>
       </body>
     </html>

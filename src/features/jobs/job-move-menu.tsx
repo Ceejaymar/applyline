@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { getBoardIcon } from "@/features/jobs/board-icons";
+import { BoardIcon } from "@/features/jobs/board-icons";
 import type { Column } from "@/lib/schemas";
 
 export type JobMenuMove =
@@ -69,19 +69,15 @@ export function JobMoveMenu({
         <DropdownMenuLabel className="text-xs text-muted-foreground">Move to</DropdownMenuLabel>
         {columns
           .filter((column) => column.id !== columnId)
-          .map((column) => {
-            const Icon = getBoardIcon(column.icon);
-
-            return (
-              <DropdownMenuItem
-                key={column.id}
-                onSelect={() => onMove({ columnId: column.id, type: "column" })}
-              >
-                <Icon />
-                <span className="min-w-0 truncate">{column.name}</span>
-              </DropdownMenuItem>
-            );
-          })}
+          .map((column) => (
+            <DropdownMenuItem
+              key={column.id}
+              onSelect={() => onMove({ columnId: column.id, type: "column" })}
+            >
+              <BoardIcon name={column.icon} />
+              <span className="min-w-0 truncate">{column.name}</span>
+            </DropdownMenuItem>
+          ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );

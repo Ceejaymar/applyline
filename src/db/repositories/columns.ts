@@ -66,10 +66,6 @@ export async function updateColumn(id: string, input: Partial<ColumnInput>) {
   });
 }
 
-export async function renameColumn(id: string, name: string) {
-  await updateColumn(id, { name });
-}
-
 export async function reorderColumn(id: string, direction: "left" | "right") {
   const db = getDatabase();
   const column = await db.columns.get(id);

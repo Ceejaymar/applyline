@@ -285,5 +285,3 @@ export async function deleteJobPermanently(id: string) {
     await db.activities.where("jobId").equals(id).delete();
   });
 }
-
-export const deleteJob = deleteJobPermanently;

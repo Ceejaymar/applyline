@@ -6,7 +6,7 @@ import { Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { getColumnDropData } from "@/features/jobs/board-drag";
-import { columnTint, getBoardIcon } from "@/features/jobs/board-icons";
+import { BoardIconTile } from "@/features/jobs/board-icons";
 import { ColumnJobList } from "@/features/jobs/column-job-list";
 import { ColumnMenu } from "@/features/jobs/column-menu";
 import { ColumnSortMenu } from "@/features/jobs/column-sort-menu";
@@ -42,8 +42,6 @@ export const BoardColumn = memo(function BoardColumn({
   const openCreate = useApplylineUiStore((state) => state.openCreate);
   const isDropTarget = useBoardDragStore((state) => state.dropTarget?.columnId === column.id);
   const columnRef = useRef<HTMLElement | null>(null);
-  const Icon = getBoardIcon(column.icon);
-  const tintClass = columnTint[column.color ?? ""] ?? columnTint.violet;
   const isManualOrder = sort === "manual";
 
   useEffect(() => {
@@ -67,9 +65,11 @@ export const BoardColumn = memo(function BoardColumn({
       ref={columnRef}
     >
       <header className="flex min-w-0 shrink-0 items-center gap-2 border-b bg-background/38 p-3">
-        <span className={cn("grid size-7 shrink-0 place-items-center rounded-md border", tintClass)}>
-          <Icon className="size-3.5" />
-        </span>
+        <BoardIconTile
+          className="size-7 [&_svg]:size-3.5"
+          color={column.color}
+          icon={column.icon}
+        />
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold tracking-normal" title={column.name}>
           {column.name}
         </h2>

@@ -14,12 +14,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import {
-  boardIconOptions,
-  columnColorOptions,
-  columnTint,
-  getBoardIcon,
-} from "@/features/jobs/board-icons";
+import { BoardIconTile, boardIconOptions } from "@/features/jobs/board-icons";
+import { accentColorOptions } from "@/lib/accent-colors";
 import { cn } from "@/lib/utils";
 
 export type NameIconColorValues = {
@@ -76,8 +72,6 @@ function NameIconColorForm({
   const [values, setValues] = useState<NameIconColorValues>(initialValues);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const PreviewIcon = getBoardIcon(values.icon);
-  const tintClass = columnTint[values.color] ?? columnTint.violet;
 
   async function submit() {
     if (!values.name.trim()) {
@@ -102,9 +96,11 @@ function NameIconColorForm({
   return (
     <div className="grid gap-5">
       <div className="flex items-center gap-3 rounded-md border bg-background/55 p-3">
-        <span className={cn("grid size-10 place-items-center rounded-md border", tintClass)}>
-          <PreviewIcon className="size-5" />
-        </span>
+        <BoardIconTile
+          className="size-10 [&_svg]:size-5"
+          color={values.color}
+          icon={values.icon}
+        />
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold">{values.name || `${itemLabel} name`}</p>
           <p className="text-xs text-muted-foreground">
@@ -149,7 +145,7 @@ function NameIconColorForm({
       <div className="grid gap-2">
         <Label>Accent color</Label>
         <div className="grid grid-cols-4 gap-2">
-          {columnColorOptions.map((option) => (
+          {accentColorOptions.map((option) => (
             <button
               aria-label={`${option.label} accent`}
               aria-pressed={values.color === option.value}
@@ -163,7 +159,7 @@ function NameIconColorForm({
               }
               type="button"
             >
-              <span className={cn("size-3 rounded-full", option.className)} />
+              <span className={cn("size-3 rounded-full", option.swatch)} />
               {option.label}
             </button>
           ))}

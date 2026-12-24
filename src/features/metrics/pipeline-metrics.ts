@@ -1,3 +1,4 @@
+import { isAppliedJob, toRate } from "@/features/metrics/metric-helpers";
 import { DEFAULT_COLUMN_IDS, isColumnStage, type Activity, type Column } from "@/lib/schemas";
 import type { BoardJob } from "@/lib/use-jobs";
 
@@ -55,35 +56,8 @@ export type PipelineMetrics = {
 };
 
 // ---------------------------------------------------------------------------
-// Color helper
-// ---------------------------------------------------------------------------
-
-const COLUMN_METRIC_COLOR: Record<string, string> = {
-  amber: "bg-amber-500/55",
-  blue: "bg-blue-500/55",
-  green: "bg-emerald-500/55",
-  red: "bg-rose-500/55",
-  slate: "bg-slate-500/40",
-  teal: "bg-teal-500/55",
-  violet: "bg-violet-500/55",
-  zinc: "bg-zinc-500/35",
-};
-
-export function getColumnMetricColor(color?: string): string {
-  return (color && COLUMN_METRIC_COLOR[color]) ?? "bg-primary/55";
-}
-
-// ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
-
-function toRate(numerator: number, denominator: number): number {
-  return denominator === 0 ? 0 : Math.round((numerator / denominator) * 100);
-}
-
-function isAppliedJob(job: BoardJob): boolean {
-  return Boolean(job.appliedAt) || !isColumnStage(job.columnId, "wishlist");
-}
 
 function everMovedTo(activities: Activity[], stage: keyof typeof DEFAULT_COLUMN_IDS): boolean {
   return activities.some((a) => a.type === "moved" && isColumnStage(a.toColumnId, stage));
@@ -191,7 +165,7 @@ export function calculatePipelineMetrics({
       label: col.name,
       color: col.color,
       count,
-      percentOfTotal: totalJobs === 0 ? 0 : Math.round((count / totalJobs) * 100),
+      percentOfTotal: toRate(count, totalJobs),
     };
   });
 

@@ -6,7 +6,6 @@ export { createCompany, findOrCreateCompanyByName } from "./repositories/compani
 export {
   createColumn,
   updateColumn,
-  renameColumn,
   reorderColumn,
   deleteColumn,
 } from "./repositories/columns";
@@ -23,6 +22,5 @@ export {
   moveJobToColumn,
   archiveJob,
   deleteJobPermanently,
-  deleteJob,
 } from "./repositories/jobs";
 export { createSource, findOrCreateSourceByName } from "./repositories/sources";

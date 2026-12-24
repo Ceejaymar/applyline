@@ -1,18 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 
 import { Button } from "@/components/ui/button";
 
-export function ThemeToggle() {
-  const [mounted, setMounted] = useState(false);
-  const { setTheme, theme } = useTheme();
+const subscribeToNothing = () => () => undefined;
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+export function ThemeToggle() {
+  // The server can't know the saved theme, so the icon waits for the browser.
+  const mounted = useSyncExternalStore(subscribeToNothing, () => true, () => false);
+  const { setTheme, theme } = useTheme();
 
   const nextTheme =
     theme === "light" ? "dark" : theme === "dark" ? "system" : "light";

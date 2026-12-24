@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_COLUMN_IDS, DEFAULT_SOURCE_IDS, defaultColumns, defaultSources } from "@/lib/schemas";
 import type { BoardJob } from "@/lib/use-jobs";
 
-import { calculateMetrics } from "@/lib/metrics";
+import { calculateMetrics } from "./metrics";
 
 function makeJob(overrides: Partial<BoardJob> = {}): BoardJob {
   const now = new Date().toISOString();
@@ -114,6 +114,19 @@ describe("calculateMetrics – application dates", () => {
 // ---------------------------------------------------------------------------
 
 describe("calculateMetrics – interview and offer rates", () => {
+  it("counts an offer as one response", () => {
+    const jobs = [
+      makeJob({ id: "j1", columnId: DEFAULT_COLUMN_IDS.offer }),
+      makeJob({ id: "j2", columnId: DEFAULT_COLUMN_IDS.interview }),
+      makeJob({ id: "j3", columnId: DEFAULT_COLUMN_IDS.rejected }),
+      makeJob({ id: "j4", columnId: DEFAULT_COLUMN_IDS.applied }),
+    ];
+    const metrics = calculateMetrics({ ...base, jobs });
+
+    expect(metrics.respondedJobCount).toBe(3);
+    expect(metrics.responseRate).toBe(75);
+  });
+
   it("calculates interview rate as (interview+offer) / appliedJobCount", () => {
     // isAppliedJob: has appliedAt OR is not in wishlist
     // j1 (applied col, no appliedAt) → applied

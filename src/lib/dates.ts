@@ -65,7 +65,7 @@ function pluralize(value: number, unit: string) {
   return `${value} ${unit}${value === 1 ? "" : "s"} ago`;
 }
 
-export function getJobLatestTimestamp(job: JobTimestampLike) {
+function getJobLatestTimestamp(job: JobTimestampLike) {
   return job.lastStatusChangedAt || job.updatedAt || job.createdAt;
 }
 
@@ -172,6 +172,3 @@ export function getJobDisplayTimestamp(job: JobTimestampLike, now: Date = new Da
 export function getJobDisplayTimestampTitle(job: JobTimestampLike) {
   return formatAbsoluteDateTimeWithYear(getJobLatestTimestamp(job));
 }
-
-export const formatRelativeTimeCompact = formatRelativeTime;
-export const formatRelativeTimeFull = formatRelativeTimeLong;

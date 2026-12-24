@@ -41,7 +41,6 @@ describe("AddJobDialog duplicate warning", () => {
         companies={[]}
         defaultColumnId={defaultColumns[0].id}
         jobs={[existingJob]}
-        onCreated={vi.fn()}
         sources={[]}
       />,
     );

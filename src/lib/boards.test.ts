@@ -15,18 +15,23 @@ import {
   seedDefaultData,
 } from "@/db";
 import { createApplylineBackup, importApplylineBackup, parseApplylineBackup } from "@/lib/backup";
-import { calculateMetrics } from "@/lib/metrics";
-import { calculatePipelineMetrics } from "@/lib/pipeline-metrics";
+import { calculateMetrics } from "@/features/metrics/metrics";
+import { calculatePipelineMetrics } from "@/features/metrics/pipeline-metrics";
 import {
   DEFAULT_BOARD_ID,
   DEFAULT_COLUMN_IDS,
   defaultColumns,
   getBoardColumnId,
+  type Column,
 } from "@/lib/schemas";
 import type { BoardJob } from "@/lib/use-jobs";
 
 const timestamp = "2026-01-01T00:00:00.000Z";
-const legacyColumns = defaultColumns.map(({ boardId: _boardId, ...column }) => column);
+const legacyColumns = defaultColumns.map((column) => {
+  const legacyColumn: Partial<Column> = { ...column };
+  delete legacyColumn.boardId;
+  return legacyColumn;
+});
 const legacyJob = {
   columnId: DEFAULT_COLUMN_IDS.applied,
   companyId: "company_1",

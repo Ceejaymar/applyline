@@ -13,29 +13,20 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { BoardCreateDialog, BoardEditDialog } from "@/features/boards/board-dialog";
 import { groupJobsByBoard } from "@/features/boards/use-active-board";
-import { columnColorOptions, columnTint, getBoardIcon } from "@/features/jobs/board-icons";
+import { BoardIconTile } from "@/features/jobs/board-icons";
+import { getAccentColor } from "@/lib/accent-colors";
 import type { Board, Column } from "@/lib/schemas";
 import type { BoardJob } from "@/lib/use-jobs";
 import { cn } from "@/lib/utils";
 import { useApplylineUiStore } from "@/store/applyline-ui-store";
 
-const barColorByName = new Map<string, string>(
-  columnColorOptions.map(({ className, value }) => [value, className]),
-);
-
-function BoardTile({ board, className }: { board: Board; className?: string }) {
-  const Icon = getBoardIcon(board.icon);
-
+function BoardTile({ board, size = "large" }: { board: Board; size?: "large" | "small" }) {
   return (
-    <span
-      className={cn(
-        "grid size-9 shrink-0 place-items-center rounded-md border",
-        columnTint[board.color ?? ""] ?? columnTint.blue,
-        className,
-      )}
-    >
-      <Icon className="size-4" />
-    </span>
+    <BoardIconTile
+      className={size === "large" ? "size-9 [&_svg]:size-4" : "size-6 [&_svg]:size-3.5"}
+      color={board.color ?? "blue"}
+      icon={board.icon}
+    />
   );
 }
 
@@ -51,7 +42,7 @@ function ColumnBar({ columns, jobs }: { columns: Column[]; jobs: BoardJob[] }) {
 
         return count > 0 ? (
           <span
-            className={barColorByName.get(column.color ?? "") ?? "bg-violet-500"}
+            className={(getAccentColor(column.color) ?? getAccentColor("violet"))?.swatch}
             key={column.id}
             style={{ flex: `${count} 0 2px` }}
           />
@@ -94,10 +85,7 @@ export function BoardSwitcher({
             title="Switch board"
             type="button"
           >
-            <BoardTile
-              board={activeBoard}
-              className={variant === "button" ? "size-6 [&_svg]:size-3.5" : undefined}
-            />
+            <BoardTile board={activeBoard} size={variant === "title" ? "large" : "small"} />
             <span
               className={cn(
                 "min-w-0 truncate font-semibold tracking-normal",
