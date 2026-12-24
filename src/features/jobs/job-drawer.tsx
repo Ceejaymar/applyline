@@ -32,6 +32,7 @@ import { isColumnStage } from "@/lib/schemas";
 import { useBoardData, type BoardJob } from "@/lib/use-jobs";
 import { useNow } from "@/lib/use-now";
 import { useApplylineUiStore } from "@/store/applyline-ui-store";
+import { useToastStore } from "@/store/toast-store";
 
 const formId = "job-edit-form";
 
@@ -81,7 +82,9 @@ function JobDrawerContent({ job }: { job: BoardJob }) {
   const closeJob = useApplylineUiStore((state) => state.closeJob);
   const openJob = useApplylineUiStore((state) => state.openJob);
   const now = useNow();
+  const showToast = useToastStore((state) => state.showToast);
   const [isEditing, setIsEditing] = useState(true);
+  const [isArchiving, setIsArchiving] = useState(false);
   const form = useForm<JobFormValues>({
     defaultValues: getJobFormValues(job),
     resolver: zodResolver(jobFormSchema),
@@ -121,8 +124,17 @@ function JobDrawerContent({ job }: { job: BoardJob }) {
   }
 
   async function archive() {
-    await archiveJob(job.id);
-    setIsEditing(false);
+    setIsArchiving(true);
+
+    try {
+      await archiveJob(job.id);
+      setIsEditing(false);
+    } catch (error) {
+      console.error("[JobDrawer] archiveJob failed", { error, jobId: job.id });
+      showToast({ type: "error", message: "The job could not be archived. Nothing was changed." });
+    } finally {
+      setIsArchiving(false);
+    }
   }
 
   return (
@@ -212,7 +224,7 @@ function JobDrawerContent({ job }: { job: BoardJob }) {
           <ConfirmDeleteButton onDelete={deleteJob} />
           <div className="flex flex-wrap justify-end gap-2">
             {canArchive ? (
-              <Button onClick={archive} variant="outline">
+              <Button disabled={isArchiving} onClick={archive} variant="outline">
                 <Archive />
                 Archive
               </Button>

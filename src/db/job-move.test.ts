@@ -127,6 +127,17 @@ describe("planJobMove", () => {
       expect(order).toEqual(["a", "x", "y", "z", "b"]);
     });
 
+    it.each([
+      ["after", 2 ** 63 - 2048, undefined, ["a", "x", "y", "z"]],
+      ["before", -(2 ** 64), 0, ["x", "y", "z", "a"]],
+    ])("renumbers %s a position too large to step from", (_side, position, targetIndex, expected) => {
+      const { order, plan } = move(group, [makeJob("a", applied, position)], targetIndex);
+
+      expect(order).toEqual(expected);
+      expect(new Set(plan?.jobUpdates.map(({ changes }) => changes.position)).size).toBe(3);
+      expect(plan?.repositions).toHaveLength(1);
+    });
+
     it("gathers jobs that are already in the column", () => {
       const { order } = move(
         [makeJob("x", applied, 1000), makeJob("y", applied, 4000)],

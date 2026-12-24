@@ -132,6 +132,31 @@ describe("selecting job cards", () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
+  it("drops an unanswered delete question once selecting starts", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const getCard = (isSelecting: boolean) => (
+      <JobCardSurface
+        isSelecting={isSelecting}
+        job={makeJob({ title: "Engineer" })}
+        onDelete={vi.fn()}
+        onOpen={onOpen}
+        onToggleSelect={vi.fn()}
+      />
+    );
+    const { rerender } = render(getCard(false));
+
+    await user.click(screen.getByRole("button", { name: "Delete Engineer" }));
+    expect(screen.getByRole("button", { name: "Confirm delete" })).toBeInTheDocument();
+
+    rerender(getCard(true));
+    rerender(getCard(false));
+    expect(screen.queryByRole("button", { name: "Confirm delete" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("heading", { name: "Engineer" }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
   it("starts selecting with Cmd-click", async () => {
     const user = userEvent.setup();
     const { onOpen, onToggleSelect } = renderCard(false);

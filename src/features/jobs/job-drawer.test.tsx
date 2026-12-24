@@ -6,6 +6,7 @@ import { archiveJob, deleteJobPermanently, updateJob } from "@/lib/db";
 import { defaultBoard, defaultColumns } from "@/lib/schemas";
 import { useBoardData, type BoardJob } from "@/lib/use-jobs";
 import { useApplylineUiStore } from "@/store/applyline-ui-store";
+import { useToastStore } from "@/store/toast-store";
 
 import { JobDrawer } from "./job-drawer";
 
@@ -48,6 +49,7 @@ function openDrawer(jobId: string) {
 describe("JobDrawer", () => {
   beforeEach(() => {
     page.pathname = "/";
+    vi.mocked(archiveJob).mockReset();
     vi.mocked(updateJob).mockReset();
     vi.mocked(deleteJobPermanently).mockReset();
     Element.prototype.scrollIntoView = vi.fn();
@@ -116,6 +118,29 @@ describe("JobDrawer", () => {
 
     expect(archiveJob).toHaveBeenCalledWith("job_1");
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
+
+  it("archives once however often the button is clicked, and can retry a failure", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let fail: (error: Error) => void = () => undefined;
+    vi.mocked(archiveJob).mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+    const { user } = openDrawer("job_1");
+    const button = await screen.findByRole("button", { name: "Archive" });
+
+    await user.dblClick(button);
+    expect(archiveJob).toHaveBeenCalledTimes(1);
+    expect(button).toBeDisabled();
+
+    await act(async () => fail(new Error("offline")));
+    expect(useToastStore.getState().toast?.type).toBe("error");
+    expect(button).toBeEnabled();
+
+    await user.click(button);
+    expect(archiveJob).toHaveBeenCalledTimes(2);
   });
 
   it("closes when the page changes", async () => {

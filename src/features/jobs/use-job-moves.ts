@@ -78,9 +78,12 @@ export function useJobMoves({ columns, savedJobs }: { columns: Column[]; savedJo
       ? `Reordered ${movedLabel} in ${columnName}.`
       : `Moved ${movedLabel} to ${columnName}.`;
 
+    const { deselectJobs, selectedJobIds, selectJobs } = useJobSelectionStore.getState();
+    const deselectedJobIds = movedJobIds.filter((jobId) => selectedJobIds.has(jobId));
+
     setOptimisticMoves((moves) => [...moves, optimisticMove]);
     useBoardDragStore.getState().markLanded({ jobIds: movedJobIds, shouldFocus });
-    useJobSelectionStore.getState().deselectJobs(movedJobIds);
+    deselectJobs(deselectedJobIds);
     setMoveAnnouncement(message);
 
     try {
@@ -99,6 +102,12 @@ export function useJobMoves({ columns, savedJobs }: { columns: Column[]; savedJo
       });
       setOptimisticMoves((moves) => moves.filter((move) => move !== optimisticMove));
       setMoveAnnouncement("");
+
+      // Ready to try again, without selecting everything a second time.
+      if (deselectedJobIds.length > 0) {
+        selectJobs(deselectedJobIds);
+      }
+
       showToast({
         type: "error",
         message: `The ${movedJobs.length === 1 ? "job" : "jobs"} could not be moved. Your board was not changed.`,

@@ -100,6 +100,12 @@ export function JobCardSurface({
   ref,
 }: JobCardSurfaceProps) {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+
+  // Otherwise the question would still be there once selecting ends.
+  if (isSelecting && isConfirmingDelete) {
+    setIsConfirmingDelete(false);
+  }
+
   const shownTags = job.tags.slice(0, 2);
   const companyBrandColor = normalizeHexColor(job.companyBrandColor);
   const accentColor = companyBrandColor && isValidHexColor(companyBrandColor)
@@ -136,7 +142,7 @@ export function JobCardSurface({
         onOpen?.();
       }}
       onKeyDown={(event) => {
-        if (isConfirmingDelete && !isSelecting) {
+        if (isConfirmingDelete) {
           if (event.key === "Escape") setIsConfirmingDelete(false);
           return;
         }
@@ -198,7 +204,7 @@ export function JobCardSurface({
       ) : null}
 
       {/* Delete confirmation — top-right corner, same frosted pill */}
-      {isConfirmingDelete && !isSelecting ? (
+      {isConfirmingDelete ? (
         <div
           className="absolute right-2 top-2 flex items-center gap-1 rounded-md border border-border/40 bg-card/80 px-1.5 py-1 backdrop-blur-sm"
           data-card-actions

@@ -37,9 +37,13 @@ function getPositionsBetween(count: number, previous?: PositionedJob, next?: Pos
   const gap = isBetween ? (end - start) / (count + 1) : positionStep;
   const base = start ?? (end === undefined ? 0 : end - gap * (count + 1));
   const positions = Array.from({ length: count }, (_, index) => base + gap * (index + 1));
-  const hasRoom =
-    !isBetween ||
-    [...positions, end].every((position, index) => position > (positions[index - 1] ?? start));
+  // Very close or very large positions round to the same number.
+  const hasRoom = [start, ...positions, end]
+    .filter((position) => position !== undefined)
+    .every(
+      (position, index, all) =>
+        Number.isFinite(position) && (index === 0 || position > all[index - 1]),
+    );
 
   return hasRoom ? positions : undefined;
 }
