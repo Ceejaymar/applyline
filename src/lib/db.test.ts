@@ -158,6 +158,53 @@ describe("moveJobToColumn", () => {
     ]);
   });
 
+  it("only rewrites the moved job when there is room between its neighbors", async () => {
+    const db = getDatabase();
+    await db.jobs.bulkAdd([
+      makeJob({ id: "job_target_1", columnId: DEFAULT_COLUMN_IDS.applied, position: 1000 }),
+      makeJob({ id: "job_target_2", columnId: DEFAULT_COLUMN_IDS.applied, position: 2000 }),
+      makeJob({ id: "job_dragged", columnId: DEFAULT_COLUMN_IDS.wishlist }),
+    ]);
+
+    await moveJobToColumn("job_dragged", DEFAULT_COLUMN_IDS.applied, { targetIndex: 1 });
+
+    expect((await db.jobs.get("job_target_1"))?.position).toBe(1000);
+    expect((await db.jobs.get("job_dragged"))?.position).toBe(1500);
+    expect((await db.jobs.get("job_target_2"))?.position).toBe(2000);
+  });
+
+  it("does not count a reorder within a column as a status change", async () => {
+    const db = getDatabase();
+    const lastStatusChangedAt = "2024-01-01T00:00:00.000Z";
+    await db.jobs.bulkAdd([
+      makeJob({ id: "job_1", lastStatusChangedAt, position: 1000 }),
+      makeJob({ id: "job_2", lastStatusChangedAt, position: 2000 }),
+    ]);
+
+    await moveJobToColumn("job_2", DEFAULT_COLUMN_IDS.wishlist, { targetIndex: 0 });
+
+    const moved = await db.jobs.get("job_2");
+    expect(moved?.lastStatusChangedAt).toBe(lastStatusChangedAt);
+    expect(moved!.position!).toBeLessThan(1000);
+  });
+
+  it("keeps the order right when moves overlap", async () => {
+    const db = getDatabase();
+    await db.jobs.bulkAdd([
+      makeJob({ id: "job_target", columnId: DEFAULT_COLUMN_IDS.applied, position: 1000 }),
+      makeJob({ id: "job_a" }),
+      makeJob({ id: "job_b" }),
+    ]);
+
+    await Promise.all([
+      moveJobToColumn("job_a", DEFAULT_COLUMN_IDS.applied),
+      moveJobToColumn("job_b", DEFAULT_COLUMN_IDS.applied),
+    ]);
+
+    expect((await db.jobs.get("job_a"))?.position).toBe(2000);
+    expect((await db.jobs.get("job_b"))?.position).toBe(3000);
+  });
+
   it("throws when the job does not exist", async () => {
     await expect(
       moveJobToColumn("nonexistent_job", DEFAULT_COLUMN_IDS.applied),

@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Save } from "lucide-react";
 import { useForm } from "react-hook-form";
 
+import { RevealOnMount } from "@/components/app/reveal-on-mount";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -47,7 +48,6 @@ export function AddJobDialog({
   const isCreateOpen = useApplylineUiStore((state) => state.isCreateOpen);
   const openJob = useApplylineUiStore((state) => state.openJob);
   const [duplicateJob, setDuplicateJob] = useState<BoardJob | null>(null);
-  const [pendingValues, setPendingValues] = useState<JobFormValues | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const form = useForm<JobFormValues>({
     resolver: zodResolver(jobFormSchema),
@@ -64,7 +64,6 @@ export function AddJobDialog({
       columnId: createColumnId ?? columns[0]?.id ?? DEFAULT_COLUMN_IDS.wishlist,
     });
     setDuplicateJob(null);
-    setPendingValues(null);
     setSaveError(null);
   }, [columns, createColumnId, form, isCreateOpen]);
 
@@ -75,7 +74,6 @@ export function AddJobDialog({
       setSaveError(null);
       await createJob(jobInput);
       setDuplicateJob(null);
-      setPendingValues(null);
       closeJob();
       onCreated();
     } catch (error) {
@@ -96,7 +94,6 @@ export function AddJobDialog({
 
     if (possibleDuplicateJob) {
       setDuplicateJob(possibleDuplicateJob);
-      setPendingValues(values);
       return;
     }
 
@@ -107,6 +104,17 @@ export function AddJobDialog({
     setSaveError("Please check the highlighted fields before saving.");
   }
 
+  const duplicateWarning = duplicateJob ? (
+    <DuplicateJobWarning
+      duplicateJob={duplicateJob}
+      onContinue={() => void form.handleSubmit(saveJob, onInvalid)()}
+      onOpenExisting={() => {
+        closeJob();
+        openJob(duplicateJob.id);
+      }}
+    />
+  ) : null;
+
   return (
     <Dialog open={isCreateOpen} onOpenChange={(open) => (!open ? closeJob() : undefined)}>
       <DialogContent className="w-[520px]">
@@ -115,18 +123,7 @@ export function AddJobDialog({
           <DialogDescription>Track a role in your local board.</DialogDescription>
         </DialogHeader>
         <form className="grid gap-5" onSubmit={form.handleSubmit(onSubmit, onInvalid)}>
-          {duplicateJob ? (
-            <DuplicateJobWarning
-              duplicateJob={duplicateJob}
-              onContinue={() => {
-                void saveJob(pendingValues ?? form.getValues());
-              }}
-              onOpenExisting={() => {
-                closeJob();
-                openJob(duplicateJob.id);
-              }}
-            />
-          ) : null}
+          {duplicateWarning}
           {saveError ? (
             <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
               {saveError}
@@ -143,6 +140,8 @@ export function AddJobDialog({
             form={form}
             sources={sources}
           />
+          {/* Repeated here because Save is a long scroll away from the top. */}
+          {duplicateWarning ? <RevealOnMount>{duplicateWarning}</RevealOnMount> : null}
           <div className="flex justify-end border-t pt-4">
             <Button disabled={form.formState.isSubmitting} type="submit">
               <Save />

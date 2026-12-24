@@ -326,9 +326,9 @@ const settingsSections = [
   },
   {
     title: "Input",
-    description: "Drag cards by pointer or keyboard.",
+    description: "Drag cards, or use each card's Move menu from the keyboard.",
     icon: Keyboard,
-    action: <span className="text-sm text-muted-foreground">dnd-kit</span>,
+    action: <span className="text-sm text-muted-foreground">Pragmatic drag and drop</span>,
   },
 ];
 

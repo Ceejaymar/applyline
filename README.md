@@ -15,7 +15,8 @@ Applyline is a Kanban-style pipeline for tracking job applications. You drag car
 | Database | Dexie.js (IndexedDB wrapper, live queries) |
 | UI state | Zustand (persisted via localStorage) |
 | Forms | React Hook Form + Zod |
-| Drag-and-drop | @dnd-kit (pointer + keyboard sensors) |
+| Drag-and-drop | Pragmatic drag and drop, plus a keyboard-accessible Move menu |
+| List virtualization | @tanstack/react-virtual |
 | Testing | Vitest + Testing Library + fake-indexeddb |
 
 ## Running locally

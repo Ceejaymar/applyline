@@ -7,13 +7,13 @@ import {
   type ArchivedReason,
   type Company,
   type CreateJobInput,
-  type Job,
   type UpdateJobInput,
 } from "@/lib/schemas";
 
 import { getDatabase } from "../client";
+import { planJobMove } from "../job-move";
 import { initializeDatabase } from "../seed";
-import { createId, nowIso, sortJobsForPersistence } from "../utils";
+import { createId, nowIso } from "../utils";
 import { findOrCreateCompanyByName, updateCompanyBrandMetadata } from "./companies";
 
 type CreateJobOptions = {
@@ -160,6 +160,8 @@ export async function updateJob(id: string, input: UpdateJobInput) {
 type MoveJobOptions = {
   archivedReason?: ArchivedReason;
   targetIndex?: number;
+  /** Lets the board show the move with the same timestamp that gets saved. */
+  timestamp?: string;
 };
 
 export async function moveJobToColumn(
@@ -168,72 +170,53 @@ export async function moveJobToColumn(
   options: MoveJobOptions = {},
 ) {
   const db = getDatabase();
-  const [job, targetColumn] = await Promise.all([
-    db.jobs.get(id),
-    db.columns.get(columnId),
-  ]);
+  const timestamp = options.timestamp ?? nowIso();
 
-  if (!job) {
-    throw new Error("Job was not found.");
-  }
+  // Reading inside the transaction keeps quick back-to-back moves from planning
+  // against stale positions.
+  await db.transaction("rw", db.jobs, db.columns, db.activities, async () => {
+    const [job, targetColumn] = await Promise.all([
+      db.jobs.get(id),
+      db.columns.get(columnId),
+    ]);
 
-  if (!targetColumn) {
-    throw new Error("Column was not found.");
-  }
+    if (!job) {
+      throw new Error("Job was not found.");
+    }
 
-  const timestamp = nowIso();
-  const targetJobs = (await db.jobs.where("columnId").equals(columnId).toArray())
-    .filter((targetJob) => targetJob.id !== id)
-    .sort(sortJobsForPersistence);
-  const targetIndex = Math.max(
-    0,
-    Math.min(options.targetIndex ?? targetJobs.length, targetJobs.length),
-  );
-  const orderedTargetJobs = [
-    ...targetJobs.slice(0, targetIndex),
-    job,
-    ...targetJobs.slice(targetIndex),
-  ];
-  const didChangeColumn = job.columnId !== columnId;
-  const updates: Partial<Job> = {
-    columnId,
-    lastStatusChangedAt: timestamp,
-    updatedAt: timestamp,
-    position: (targetIndex + 1) * 1000,
-  };
+    if (!targetColumn) {
+      throw new Error("Column was not found.");
+    }
 
-  if (columnId === DEFAULT_COLUMN_IDS.applied && !job.appliedAt) {
-    updates.appliedAt = timestamp;
-  }
+    const plan = planJobMove({
+      archivedReason: options.archivedReason,
+      columnId,
+      job,
+      targetColumnJobs: await db.jobs.where("columnId").equals(columnId).toArray(),
+      targetIndex: options.targetIndex,
+      timestamp,
+    });
 
-  if (columnId === DEFAULT_COLUMN_IDS.rejected && !job.rejectedAt) {
-    updates.rejectedAt = timestamp;
-  }
+    if (!plan) {
+      return;
+    }
 
-  if (columnId === DEFAULT_COLUMN_IDS.archived) {
-    updates.archivedReason = options.archivedReason ?? job.archivedReason;
-  } else if (job.columnId === DEFAULT_COLUMN_IDS.archived) {
-    updates.archivedReason = undefined;
-  }
+    if (plan.repositions.length > 0) {
+      await db.jobs.bulkUpdate(
+        plan.repositions.map(({ id: key, position }) => ({ key, changes: { position } })),
+      );
+    }
 
-  await db.transaction("rw", db.jobs, db.activities, async () => {
-    await Promise.all(
-      orderedTargetJobs.map((targetJob, index) =>
-        db.jobs.update(targetJob.id, {
-          ...(targetJob.id === id ? updates : {}),
-          position: (index + 1) * 1000,
-        }),
-      ),
-    );
-
+    await db.jobs.update(id, plan.jobUpdates);
     await db.activities.add(
       activitySchema.parse({
         id: createId("activity"),
         jobId: id,
         type: "moved",
-        message: didChangeColumn
-          ? `Moved ${job.title} to ${targetColumn.name}.`
-          : `Reordered ${job.title} in ${targetColumn.name}.`,
+        message:
+          job.columnId !== columnId
+            ? `Moved ${job.title} to ${targetColumn.name}.`
+            : `Reordered ${job.title} in ${targetColumn.name}.`,
         fromColumnId: job.columnId,
         toColumnId: columnId,
         createdAt: timestamp,

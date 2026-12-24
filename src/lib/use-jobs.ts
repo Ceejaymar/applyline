@@ -13,6 +13,7 @@ import type {
   JobContact,
   Source,
 } from "@/lib/schemas";
+import { reuseUnchangedRecords } from "@/lib/reuse-unchanged-records";
 
 export type BoardJob = Job & {
   columnColor?: string;
@@ -51,6 +52,20 @@ export const BOARD_DATA_MODE = "local" as const;
 
 function sortByOrder(a: Column, b: Column) {
   return a.order - b.order;
+}
+
+// Every write re-reads all tables, which creates new objects for every record.
+// Keeping the old object for unchanged records lets memoized cards skip rendering.
+function reuseUnchangedBoardData(current: BoardData, next: BoardData): BoardData {
+  return {
+    activities: reuseUnchangedRecords(current.activities, next.activities),
+    columns: reuseUnchangedRecords(current.columns, next.columns),
+    companies: reuseUnchangedRecords(current.companies, next.companies),
+    contacts: reuseUnchangedRecords(current.contacts, next.contacts),
+    jobContacts: reuseUnchangedRecords(current.jobContacts, next.jobContacts),
+    jobs: reuseUnchangedRecords(current.jobs, next.jobs),
+    sources: reuseUnchangedRecords(current.sources, next.sources),
+  };
 }
 
 function useLocalBoardData() {
@@ -112,7 +127,7 @@ function useLocalBoardData() {
         };
       }).subscribe({
         next: (nextData) => {
-          setData(nextData);
+          setData((currentData) => reuseUnchangedBoardData(currentData, nextData));
           setIsLoading(false);
         },
         error: (nextError) => {

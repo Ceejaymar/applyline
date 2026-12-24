@@ -1,192 +1,63 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  closestCorners,
-  defaultDropAnimationSideEffects,
-  DndContext,
-  DragOverlay,
-  KeyboardSensor,
-  MeasuringStrategy,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  type DragCancelEvent,
-  type DragEndEvent,
-  type DragOverEvent,
-  type DragStartEvent,
-  type DropAnimation,
-} from "@dnd-kit/core";
-import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+  monitorForElements,
+  type ElementEventPayloadMap,
+} from "@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter";
+import type { DropTargetRecord } from "@atlaskit/pragmatic-drag-and-drop/types";
+import { autoScrollForElements } from "@atlaskit/pragmatic-drag-and-drop-auto-scroll/element";
 import { AlertTriangle, CheckCircle2, Plus, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { planJobMove } from "@/db/job-move";
+import { sortJobsForPersistence } from "@/db/utils";
 import { AddJobDialog } from "@/features/jobs/add-job-dialog";
 import { ArchiveMoveDialog } from "@/features/jobs/archive-move-dialog";
 import { BoardColumn } from "@/features/jobs/board-column";
+import {
+  getDraggedJobId,
+  getDropTargetIndex,
+  resolveDropTarget,
+  type DropTarget,
+} from "@/features/jobs/board-drag";
 import { BoardToolbar } from "@/features/jobs/board-toolbar";
 import { ColumnCreateDialog } from "@/features/jobs/column-dialog";
-import { JobCardSurface } from "@/features/jobs/job-card";
 import { JobDrawer } from "@/features/jobs/job-drawer";
 import {
-  getFilteredCrossColumnTargetIndex,
   isNoUpdate14DaysJob,
   sortJobsForColumn,
   type JobSortMode,
 } from "@/features/jobs/job-helpers";
+import type { JobMenuMove } from "@/features/jobs/job-move-menu";
+import {
+  applyOptimisticMoves,
+  getPendingMoves,
+  type OptimisticMove,
+} from "@/features/jobs/optimistic-moves";
 import { moveJobToColumn } from "@/lib/db";
 import { DEFAULT_COLUMN_IDS, type ArchivedReason } from "@/lib/schemas";
 import { useNow } from "@/lib/use-now";
 import { useBoardData, type BoardJob } from "@/lib/use-jobs";
 import { useApplylineUiStore } from "@/store/applyline-ui-store";
-
-const dropAnimation: DropAnimation = {
-  duration: 160,
-  easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-  keyframes({ transform }) {
-    const settledTransform = {
-      ...transform.initial,
-      scaleX: transform.initial.scaleX * 0.985,
-      scaleY: transform.initial.scaleY * 0.985,
-    };
-
-    return [
-      {
-        opacity: 1,
-        transform: CSS.Transform.toString(transform.initial),
-      },
-      {
-        opacity: 0,
-        transform: CSS.Transform.toString(settledTransform),
-      },
-    ];
-  },
-  sideEffects: defaultDropAnimationSideEffects({
-    styles: {
-      active: { opacity: "0" },
-    },
-  }),
-};
-
-const measuring = {
-  droppable: {
-    strategy: MeasuringStrategy.Always,
-  },
-};
-
-function usePrefersReducedMotion() {
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const updatePreference = () => setPrefersReducedMotion(mediaQuery.matches);
-
-    updatePreference();
-    mediaQuery.addEventListener("change", updatePreference);
-    return () => mediaQuery.removeEventListener("change", updatePreference);
-  }, []);
-
-  return prefersReducedMotion;
-}
+import { useBoardDragStore } from "@/store/board-drag-store";
 
 function getColumnSort(columnSorts: Record<string, JobSortMode>, columnId: string) {
   return columnSorts[columnId] ?? "latest";
 }
 
-function getColumnJobs(jobs: BoardJob[], columnId: string, sort: JobSortMode) {
-  return sortJobsForColumn(jobs.filter((job) => job.columnId === columnId), sort);
-}
-
-function getTargetIndex({
-  activeJob,
-  allJobs,
-  columnSorts,
-  overId,
-  targetColumnId,
-}: {
-  activeJob: BoardJob;
-  allJobs: BoardJob[];
-  columnSorts: Record<string, JobSortMode>;
-  overId: string;
-  targetColumnId: string;
-}) {
-  const targetColumnJobs = getColumnJobs(
-    allJobs,
-    targetColumnId,
-    getColumnSort(columnSorts, targetColumnId),
-  );
-
-  if (overId.startsWith("column:")) {
-    return targetColumnJobs.filter((job) => job.id !== activeJob.id).length;
-  }
-
-  const overIndex = targetColumnJobs.findIndex((job) => job.id === overId);
-
-  if (overIndex < 0) {
-    return targetColumnJobs.length;
-  }
-
-  if (activeJob.columnId === targetColumnId) {
-    const activeIndex = targetColumnJobs.findIndex((job) => job.id === activeJob.id);
-    const reorderedJobs = arrayMove(targetColumnJobs, activeIndex, overIndex);
-
-    return reorderedJobs.findIndex((job) => job.id === activeJob.id);
-  }
-
-  return overIndex;
-}
-
-type PendingMove = {
+type JobMove = {
   jobId: string;
+  /** Keyboard users keep their place by following the card they moved. */
+  shouldFocus: boolean;
   targetColumnId: string;
-  targetIndex: number;
-};
-
-type DropPreview = {
-  columnId: string;
-  index: number;
+  targetIndex?: number;
 };
 
 type BoardToast = {
   message: string;
   type: "error" | "success";
 };
-
-function getDropPreview({
-  activeJob,
-  visibleJobs,
-  columnSorts,
-  overId,
-}: {
-  activeJob: BoardJob;
-  visibleJobs: BoardJob[];
-  columnSorts: Record<string, JobSortMode>;
-  overId: string;
-}): DropPreview | null {
-  const overJob = visibleJobs.find((job) => job.id === overId);
-  const targetColumnId = overId.startsWith("column:")
-    ? overId.replace("column:", "")
-    : overJob?.columnId;
-
-  if (!targetColumnId || targetColumnId === activeJob.columnId) {
-    return null;
-  }
-
-  const visibleTargetJobs = getColumnJobs(
-    visibleJobs,
-    targetColumnId,
-    getColumnSort(columnSorts, targetColumnId),
-  );
-  const visibleOverIndex = overId.startsWith("column:")
-    ? visibleTargetJobs.length
-    : visibleTargetJobs.findIndex((job) => job.id === overId);
-
-  return {
-    columnId: targetColumnId,
-    index: visibleOverIndex < 0 ? visibleTargetJobs.length : visibleOverIndex,
-  };
-}
 
 export function BoardPage() {
   const {
@@ -195,7 +66,7 @@ export function BoardPage() {
     companies,
     contacts,
     jobContacts,
-    jobs,
+    jobs: savedJobs,
     sources,
     isLoading,
     error,
@@ -208,17 +79,15 @@ export function BoardPage() {
   const [selectedTag, setSelectedTag] = useState("");
   const [selectedSource, setSelectedSource] = useState("");
   const [computedFilter, setComputedFilter] = useState("");
-  const [activeDragJobId, setActiveDragJobId] = useState<string | null>(null);
-  const [dropPreview, setDropPreview] = useState<DropPreview | null>(null);
+  const [optimisticMoves, setOptimisticMoves] = useState<OptimisticMove[]>([]);
   const [isCreatingColumn, setIsCreatingColumn] = useState(false);
-  const [pendingArchiveMove, setPendingArchiveMove] = useState<PendingMove | null>(null);
+  const [pendingArchiveMove, setPendingArchiveMove] = useState<JobMove | null>(null);
   const [toast, setToast] = useState<BoardToast | null>(null);
-  const dropPreviewRef = useRef<DropPreview | null>(null);
-  const lastOverIdRef = useRef<string | null>(null);
-  const prefersReducedMotion = usePrefersReducedMotion();
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  const [moveAnnouncement, setMoveAnnouncement] = useState("");
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const jobs = useMemo(
+    () => applyOptimisticMoves(savedJobs, optimisticMoves),
+    [optimisticMoves, savedJobs],
   );
   const tags = useMemo(
     () =>
@@ -247,8 +116,22 @@ export function BoardPage() {
   const hasActiveFilters = Boolean(
     search.trim() || selectedTag || selectedSource || computedFilter,
   );
+  const jobsByColumn = useMemo(() => {
+    const groups = new Map<string, BoardJob[]>(columns.map((column) => [column.id, []]));
+
+    for (const job of filteredJobs) {
+      groups.get(job.columnId)?.push(job);
+    }
+
+    return new Map(
+      Array.from(groups, ([columnId, columnJobs]) => [
+        columnId,
+        sortJobsForColumn(columnJobs, getColumnSort(columnSorts, columnId)),
+      ]),
+    );
+  }, [columnSorts, columns, filteredJobs]);
   const activeJob = jobs.find((job) => job.id === activeJobId) ?? null;
-  const activeDragJob = jobs.find((job) => job.id === activeDragJobId) ?? null;
+  const hasColumns = !isLoading && columns.length > 0;
 
   useEffect(() => {
     const rawToast = sessionStorage.getItem("applyline:toast");
@@ -282,185 +165,189 @@ export function BoardPage() {
     return () => window.clearTimeout(timeoutId);
   }, [toast]);
 
-  function onDragStart(event: DragStartEvent) {
-    lastOverIdRef.current = null;
-    setActiveDragJobId(event.active.id.toString());
-    updateDropPreview(null);
-  }
+  useEffect(() => {
+    setOptimisticMoves((moves) => getPendingMoves(savedJobs, moves));
+  }, [savedJobs]);
 
-  function updateDropPreview(nextPreview: DropPreview | null) {
-    const currentPreview = dropPreviewRef.current;
-
-    if (
-      currentPreview?.columnId === nextPreview?.columnId &&
-      currentPreview?.index === nextPreview?.index
-    ) {
-      return;
-    }
-
-    dropPreviewRef.current = nextPreview;
-    setDropPreview(nextPreview);
-  }
-
-  function reportMoveError(
-    error: unknown,
-    context: {
-      isFiltered: boolean;
-      jobId: string;
-      targetColumnId: string;
-      targetIndex: number;
-    },
+  async function saveMove(
+    { jobId, shouldFocus, targetColumnId, targetIndex }: JobMove,
+    archivedReason?: ArchivedReason,
   ) {
-    console.error("[BoardPage] moveJobToColumn failed", {
-      ...context,
-      error,
-    });
-    setToast({
-      type: "error",
-      message: "The job could not be moved. Your board was not changed.",
-    });
-  }
+    const job = jobs.find((nextJob) => nextJob.id === jobId);
 
-  function onDragCancel(_event: DragCancelEvent) {
-    lastOverIdRef.current = null;
-    setActiveDragJobId(null);
-    updateDropPreview(null);
-  }
-
-  function onDragOver(event: DragOverEvent) {
-    const { active, over } = event;
-
-    if (!over) {
-      lastOverIdRef.current = null;
-      updateDropPreview(null);
+    if (!job) {
       return;
     }
 
-    lastOverIdRef.current = over.id.toString();
-
-    const activeJob = jobs.find((job) => job.id === active.id);
-
-    if (!activeJob) {
-      lastOverIdRef.current = null;
-      updateDropPreview(null);
-      return;
-    }
-
-    const nextPreview = getDropPreview({
-      activeJob,
-      visibleJobs: filteredJobs,
-      columnSorts,
-      overId: over.id.toString(),
+    const timestamp = new Date().toISOString();
+    const plan = planJobMove({
+      archivedReason,
+      columnId: targetColumnId,
+      job,
+      targetColumnJobs: jobs.filter((nextJob) => nextJob.columnId === targetColumnId),
+      targetIndex,
+      timestamp,
     });
 
-    updateDropPreview(nextPreview);
-  }
-
-  async function onDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
-    const overId = over?.id.toString() ?? lastOverIdRef.current;
-
-    if (!overId) {
-      lastOverIdRef.current = null;
-      setActiveDragJobId(null);
-      updateDropPreview(null);
+    if (!plan) {
       return;
     }
 
-    const activeJob = jobs.find((job) => job.id === active.id);
+    const optimisticMove: OptimisticMove = { ...plan, jobId, timestamp };
+    const columnName = columns.find((column) => column.id === targetColumnId)?.name;
 
-    if (!activeJob) {
-      lastOverIdRef.current = null;
-      setActiveDragJobId(null);
-      updateDropPreview(null);
-      return;
-    }
-
-    const overJob = jobs.find((job) => job.id === overId);
-    const targetColumnId = overId.startsWith("column:")
-      ? overId.replace("column:", "")
-      : overJob?.columnId;
-
-    if (!targetColumnId) {
-      lastOverIdRef.current = null;
-      setActiveDragJobId(null);
-      updateDropPreview(null);
-      return;
-    }
-
-    if (hasActiveFilters && targetColumnId === activeJob.columnId) {
-      lastOverIdRef.current = null;
-      setActiveDragJobId(null);
-      updateDropPreview(null);
-      return;
-    }
-
-    const targetIndex = hasActiveFilters
-      ? getFilteredCrossColumnTargetIndex({
-          activeJobId: activeJob.id,
-          jobs,
-          overId,
-          targetColumnId,
-        })
-      : getTargetIndex({
-          activeJob,
-          allJobs: jobs,
-          columnSorts,
-          overId,
-          targetColumnId,
-        });
-
-    if (
-      targetColumnId === DEFAULT_COLUMN_IDS.archived &&
-      activeJob.columnId !== DEFAULT_COLUMN_IDS.archived
-    ) {
-      lastOverIdRef.current = null;
-      setActiveDragJobId(null);
-      updateDropPreview(null);
-      setPendingArchiveMove({
-        jobId: activeJob.id,
-        targetColumnId,
-        targetIndex,
-      });
-      return;
-    }
+    setOptimisticMoves((moves) => [...moves, optimisticMove]);
+    useBoardDragStore.getState().markLanded({ jobId, shouldFocus });
+    setMoveAnnouncement(
+      job.columnId === targetColumnId
+        ? `Reordered ${job.title} in ${columnName}.`
+        : `Moved ${job.title} to ${columnName}.`,
+    );
 
     try {
-      await moveJobToColumn(activeJob.id, targetColumnId, { targetIndex });
+      await moveJobToColumn(jobId, targetColumnId, { archivedReason, targetIndex, timestamp });
     } catch (moveError) {
-      reportMoveError(moveError, {
+      console.error("[BoardPage] moveJobToColumn failed", {
+        error: moveError,
         isFiltered: hasActiveFilters,
-        jobId: activeJob.id,
+        jobId,
         targetColumnId,
         targetIndex,
       });
-    } finally {
-      lastOverIdRef.current = null;
-      setActiveDragJobId(null);
-      updateDropPreview(null);
+      setOptimisticMoves((moves) => moves.filter((move) => move !== optimisticMove));
+      setMoveAnnouncement("");
+      setToast({
+        type: "error",
+        message: "The job could not be moved. Your board was not changed.",
+      });
     }
   }
+
+  function requestMove(move: JobMove) {
+    const job = jobs.find((nextJob) => nextJob.id === move.jobId);
+
+    if (
+      move.targetColumnId === DEFAULT_COLUMN_IDS.archived &&
+      job?.columnId !== DEFAULT_COLUMN_IDS.archived
+    ) {
+      setPendingArchiveMove(move);
+      return;
+    }
+
+    void saveMove(move);
+  }
+
+  function getDropTarget(jobId: string, dropTargets: DropTargetRecord[]) {
+    const job = jobs.find((nextJob) => nextJob.id === jobId);
+
+    return job
+      ? resolveDropTarget({
+          activeJob: job,
+          dropTargets,
+          getSort: (columnId) => getColumnSort(columnSorts, columnId),
+          hasActiveFilters,
+        })
+      : null;
+  }
+
+  function dropJob(jobId: string, dropTarget: DropTarget) {
+    requestMove({
+      jobId,
+      shouldFocus: false,
+      targetColumnId: dropTarget.columnId,
+      targetIndex: getDropTargetIndex({ activeJobId: jobId, dropTarget, jobs }),
+    });
+  }
+
+  function moveJobFromMenu(jobId: string, move: JobMenuMove) {
+    if (move.type === "column") {
+      requestMove({ jobId, shouldFocus: true, targetColumnId: move.columnId });
+      return;
+    }
+
+    const job = jobs.find((nextJob) => nextJob.id === jobId);
+
+    if (!job) {
+      return;
+    }
+
+    const index = jobs
+      .filter((nextJob) => nextJob.columnId === job.columnId)
+      .toSorted(sortJobsForPersistence)
+      .findIndex((nextJob) => nextJob.id === jobId);
+    const targetIndex = { down: index + 1, top: 0, up: index - 1 }[move.type];
+
+    requestMove({ jobId, shouldFocus: true, targetColumnId: job.columnId, targetIndex });
+  }
+
+  // Lets the drag monitor and memoized cards call the newest handlers without
+  // re-subscribing or re-rendering whenever board data changes.
+  const handlersRef = useRef({ dropJob, getDropTarget, moveJobFromMenu });
+
+  useLayoutEffect(() => {
+    handlersRef.current = { dropJob, getDropTarget, moveJobFromMenu };
+  });
+
+  const onMenuMove = useCallback(
+    (jobId: string, move: JobMenuMove) => handlersRef.current.moveJobFromMenu(jobId, move),
+    [],
+  );
+
+  useEffect(() => {
+    const { endDrag, setDropTarget, startDrag } = useBoardDragStore.getState();
+    const updateDropTarget = ({
+      location,
+      source,
+    }: ElementEventPayloadMap["onDrag" | "onDropTargetChange"]) =>
+      setDropTarget(
+        handlersRef.current.getDropTarget(
+          getDraggedJobId(source.data)!,
+          location.current.dropTargets,
+        ),
+      );
+    const stopMonitoring = monitorForElements({
+      canMonitor: ({ source }) => getDraggedJobId(source.data) !== null,
+      onDragStart: ({ source }) => startDrag(getDraggedJobId(source.data)!),
+      // Moving between cards fires only onDropTargetChange; moving within one card,
+      // which can change the nearest edge, fires only onDrag.
+      onDrag: updateDropTarget,
+      onDropTargetChange: updateDropTarget,
+      onDrop: ({ location, source }) => {
+        const jobId = getDraggedJobId(source.data)!;
+        const dropTarget = handlersRef.current.getDropTarget(jobId, location.current.dropTargets);
+
+        endDrag();
+
+        if (dropTarget) {
+          handlersRef.current.dropJob(jobId, dropTarget);
+        }
+      },
+    });
+
+    return () => {
+      stopMonitoring();
+      endDrag();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hasColumns || !boardRef.current) {
+      return;
+    }
+
+    return autoScrollForElements({
+      element: boardRef.current,
+      getAllowedAxis: () => "horizontal",
+    });
+  }, [hasColumns]);
 
   async function confirmArchiveMove(archivedReason?: ArchivedReason) {
     if (!pendingArchiveMove) {
       return;
     }
 
-    try {
-      await moveJobToColumn(pendingArchiveMove.jobId, pendingArchiveMove.targetColumnId, {
-        archivedReason,
-        targetIndex: pendingArchiveMove.targetIndex,
-      });
-    } catch (moveError) {
-      reportMoveError(moveError, {
-        isFiltered: hasActiveFilters,
-        jobId: pendingArchiveMove.jobId,
-        targetColumnId: pendingArchiveMove.targetColumnId,
-        targetIndex: pendingArchiveMove.targetIndex,
-      });
-    } finally {
-      setPendingArchiveMove(null);
-    }
+    setPendingArchiveMove(null);
+    await saveMove(pendingArchiveMove, archivedReason);
   }
 
   if (error) {
@@ -501,6 +388,9 @@ export function BoardPage() {
           </Button>
         </div>
       ) : null}
+      <div aria-live="polite" className="sr-only">
+        {moveAnnouncement}
+      </div>
       <BoardToolbar
         computedFilter={computedFilter}
         jobCount={filteredJobs.length}
@@ -538,46 +428,23 @@ export function BoardPage() {
           </div>
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-hidden">
-          <DndContext
-            collisionDetection={closestCorners}
-            measuring={measuring}
-            onDragCancel={onDragCancel}
-            onDragEnd={onDragEnd}
-            onDragOver={onDragOver}
-            onDragStart={onDragStart}
-            sensors={sensors}
-          >
-            <div className="flex h-full min-h-0 min-w-0 items-stretch gap-3 overflow-x-auto overflow-y-hidden pb-4 [scrollbar-width:thin]">
-              {columns.map((column) => {
-                const columnSort = getColumnSort(columnSorts, column.id);
-                const columnJobs = getColumnJobs(filteredJobs, column.id, columnSort);
-
-                return (
-                  <BoardColumn
-                    activeDragJobId={activeDragJobId}
-                    column={column}
-                    columns={columns}
-                    dropPreviewIndex={dropPreview?.columnId === column.id ? dropPreview.index : null}
-                    jobCount={columnJobs.length}
-                    jobs={columnJobs}
-                    key={column.id}
-                    now={now}
-                    onSortChange={setColumnSort}
-                    prefersReducedMotion={prefersReducedMotion}
-                    sort={columnSort}
-                  />
-                );
-              })}
-            </div>
-            <DragOverlay
-              className="pointer-events-none"
-              dropAnimation={prefersReducedMotion || dropPreview ? null : dropAnimation}
-              zIndex={60}
-            >
-              {activeDragJob ? <JobCardSurface isOverlay job={activeDragJob} now={now} /> : null}
-            </DragOverlay>
-          </DndContext>
+        <div
+          className="flex min-h-0 min-w-0 flex-1 items-stretch gap-3 overflow-x-auto overflow-y-hidden pb-4 [scrollbar-width:thin]"
+          ref={boardRef}
+        >
+          {columns.map((column) => (
+            <BoardColumn
+              column={column}
+              columns={columns}
+              hasActiveFilters={hasActiveFilters}
+              jobs={jobsByColumn.get(column.id) ?? []}
+              key={column.id}
+              now={now}
+              onMove={onMenuMove}
+              onSortChange={setColumnSort}
+              sort={getColumnSort(columnSorts, column.id)}
+            />
+          ))}
         </div>
       )}
       <JobDrawer

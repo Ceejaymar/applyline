@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { z } from "zod";
 
+import { RevealOnMount } from "@/components/app/reveal-on-mount";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -750,6 +751,14 @@ export function CapturePageClient() {
     );
   }
 
+  const duplicateWarning = duplicateJob ? (
+    <DuplicateWarning
+      duplicateJob={duplicateJob}
+      onCancel={() => setDuplicateJob(null)}
+      onContinue={() => void saveJob({ skipDuplicateCheck: true })}
+    />
+  ) : null;
+
   return (
     <main className="mx-auto flex min-h-[calc(100vh-8rem)] w-full max-w-4xl items-center px-4 py-10">
       <section className="w-full rounded-lg border bg-card p-6 shadow-sm">
@@ -869,13 +878,7 @@ export function CapturePageClient() {
               </span>
             </div>
 
-            {duplicateJob ? (
-              <DuplicateWarning
-                duplicateJob={duplicateJob}
-                onCancel={() => setDuplicateJob(null)}
-                onContinue={() => void saveJob({ skipDuplicateCheck: true })}
-              />
-            ) : null}
+            {duplicateWarning}
 
             {mode === "review" ? (
               <div className="grid gap-4">
@@ -1018,6 +1021,9 @@ export function CapturePageClient() {
                 </FormField>
               </form>
             )}
+
+            {/* Repeated here because Save is a long scroll away from the top. */}
+            {duplicateWarning ? <RevealOnMount>{duplicateWarning}</RevealOnMount> : null}
 
             <div className="flex flex-wrap gap-3 border-t pt-5">
               <button
