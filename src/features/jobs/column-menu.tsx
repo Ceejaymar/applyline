@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ListChecks, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -27,9 +27,10 @@ type ColumnMenuProps = {
   column: Column;
   columns: Column[];
   jobCount: number;
+  onSelectAll: () => void;
 };
 
-export function ColumnMenu({ column, columns, jobCount }: ColumnMenuProps) {
+export function ColumnMenu({ column, columns, jobCount, onSelectAll }: ColumnMenuProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [migrationTarget, setMigrationTarget] = useState("");
@@ -62,6 +63,11 @@ export function ColumnMenu({ column, columns, jobCount }: ColumnMenuProps) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuItem disabled={jobCount === 0} onClick={onSelectAll}>
+            <ListChecks />
+            Select all jobs
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => setIsEditing(true)}>
             <Pencil />
             Edit column

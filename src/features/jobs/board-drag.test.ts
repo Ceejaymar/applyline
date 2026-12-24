@@ -35,8 +35,9 @@ function resolve(
   dropTargets: Array<{ data: Record<string | symbol, unknown> }>,
   sort: JobSortMode,
   hasActiveFilters = false,
+  activeJobs = [activeJob],
 ) {
-  return resolveDropTarget({ activeJob, dropTargets, getSort: () => sort, hasActiveFilters });
+  return resolveDropTarget({ activeJobs, dropTargets, getSort: () => sort, hasActiveFilters });
 }
 
 describe("resolveDropTarget", () => {
@@ -69,6 +70,14 @@ describe("resolveDropTarget", () => {
     expect(resolve([overJob("active", 10), overColumn("source")], "manual")).toBeNull();
     expect(resolve(targets, "manual")).not.toBeNull();
   });
+
+  it("accepts a group when at least one of its jobs would move", () => {
+    const group = [activeJob, { columnId: "target", id: "selected" }];
+    const targets = [overJob("other", 10), overColumn("source")];
+
+    expect(resolve(targets, "latest", false, group)).not.toBeNull();
+    expect(resolve([overJob("selected", 10), overColumn("target")], "manual", false, group)).toBeNull();
+  });
 });
 
 describe("getDropTargetIndex", () => {
@@ -81,7 +90,7 @@ describe("getDropTargetIndex", () => {
 
   function getIndex(anchorJobId: string | null, edge: "bottom" | "top" | null) {
     return getDropTargetIndex({
-      activeJobId: "active",
+      activeJobIds: ["active"],
       dropTarget: { anchorJobId, columnId: "target", edge },
       jobs,
     });

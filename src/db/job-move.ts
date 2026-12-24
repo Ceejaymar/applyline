@@ -1,4 +1,4 @@
-import { isColumnStage, isSameStage, type ArchivedReason, type Job } from "@/lib/schemas";
+import { isColumnStage, isSameStage, type Job } from "@/lib/schemas";
 
 import { sortJobsForPersistence } from "./utils";
 
@@ -7,105 +7,110 @@ const positionStep = 1000;
 type PositionedJob = Pick<Job, "id" | "position" | "updatedAt">;
 
 type JobMoveInput = {
-  archivedReason?: ArchivedReason;
   columnId: string;
-  job: Job;
-  /** Every job currently in the target column. May include the job being moved. */
+  /** The jobs to move. They end up next to each other, in this order. */
+  jobs: Job[];
+  /** Every job currently in the target column. May include the jobs being moved. */
   targetColumnJobs: PositionedJob[];
-  /** Index in the target column's manual order, not counting the moved job. */
+  /** Index in the target column's manual order, not counting the moved jobs. */
   targetIndex?: number;
   timestamp: string;
 };
 
 export type JobMovePlan = {
-  /** Changes for the moved job, including its new position. */
-  jobUpdates: Partial<Job>;
+  /** Changes for each moved job, including its new position. */
+  jobUpdates: Array<{ changes: Partial<Job>; id: string }>;
   /** New positions for other jobs. Empty unless the column had to be renumbered. */
   repositions: Array<{ id: string; position: number }>;
 };
 
-function getPositionBetween(previous?: PositionedJob, next?: PositionedJob) {
-  if (!previous && !next) {
-    return positionStep;
-  }
-
+/** Undefined means there is no room, so the column has to be renumbered. */
+function getPositionsBetween(count: number, previous?: PositionedJob, next?: PositionedJob) {
+  // Jobs without a position sort last, so nothing can be placed after one.
   if (previous && previous.position === undefined) {
     return undefined;
   }
 
-  if (!next) {
-    return previous!.position! + positionStep;
+  const start = previous?.position;
+  const end = next?.position;
+  const isBetween = start !== undefined && end !== undefined;
+  const gap = isBetween ? (end - start) / (count + 1) : positionStep;
+  const base = start ?? (end === undefined ? 0 : end - gap * (count + 1));
+  const positions = Array.from({ length: count }, (_, index) => base + gap * (index + 1));
+  const hasRoom =
+    !isBetween ||
+    [...positions, end].every((position, index) => position > (positions[index - 1] ?? start));
+
+  return hasRoom ? positions : undefined;
+}
+
+function getJobChanges(
+  job: Job,
+  { columnId, timestamp }: Pick<JobMoveInput, "columnId" | "timestamp">,
+  position: number,
+) {
+  const changes: Partial<Job> = { columnId, position, updatedAt: timestamp };
+
+  if (!isSameStage(job.columnId, columnId)) {
+    changes.lastStatusChangedAt = timestamp;
+
+    if (isColumnStage(columnId, "applied") && !job.appliedAt) {
+      changes.appliedAt = timestamp;
+    }
+
+    if (isColumnStage(columnId, "rejected") && !job.rejectedAt) {
+      changes.rejectedAt = timestamp;
+    }
+
+    if (isColumnStage(job.columnId, "archived")) {
+      changes.archivedReason = undefined;
+    }
   }
 
-  if (next.position === undefined) {
-    // Jobs without a position sort last, so any finite position lands before them.
-    return previous ? previous.position! + positionStep : positionStep;
-  }
-
-  if (!previous) {
-    return next.position - positionStep;
-  }
-
-  const midpoint = (previous.position! + next.position) / 2;
-  return midpoint > previous.position! && midpoint < next.position ? midpoint : undefined;
+  return changes;
 }
 
 /**
- * Works out what a move changes, or returns null when the job is already there.
+ * Works out what a move changes, or returns null when the jobs are already there.
  *
  * The board uses this to show a move immediately and the database uses it to
  * save the move, so both always agree on the result.
  */
 export function planJobMove({
-  archivedReason,
-  columnId,
-  job,
+  jobs,
   targetColumnJobs,
   targetIndex,
-  timestamp,
+  ...move
 }: JobMoveInput): JobMovePlan | null {
+  const movedIds = new Set(jobs.map(({ id }) => id));
   const orderedJobs = targetColumnJobs.toSorted(sortJobsForPersistence);
-  const otherJobs = orderedJobs.filter((targetJob) => targetJob.id !== job.id);
+  const otherJobs = orderedJobs.filter(({ id }) => !movedIds.has(id));
   const index = Math.max(0, Math.min(targetIndex ?? otherJobs.length, otherJobs.length));
-  const isSameColumn = job.columnId === columnId;
+  const nextOrder = otherJobs.toSpliced(index, 0, ...jobs);
 
-  if (isSameColumn && orderedJobs.findIndex((targetJob) => targetJob.id === job.id) === index) {
+  if (
+    nextOrder.length === orderedJobs.length &&
+    nextOrder.every(({ id }, nextIndex) => id === orderedJobs[nextIndex].id)
+  ) {
     return null;
   }
 
-  const positionBetween = getPositionBetween(otherJobs[index - 1], otherJobs[index]);
-  const jobUpdates: Partial<Job> = {
-    columnId,
-    position: positionBetween ?? (index + 1) * positionStep,
-    updatedAt: timestamp,
-  };
-
-  if (!isSameStage(job.columnId, columnId)) {
-    jobUpdates.lastStatusChangedAt = timestamp;
-
-    if (isColumnStage(columnId, "applied") && !job.appliedAt) {
-      jobUpdates.appliedAt = timestamp;
-    }
-
-    if (isColumnStage(columnId, "rejected") && !job.rejectedAt) {
-      jobUpdates.rejectedAt = timestamp;
-    }
-
-    if (isColumnStage(columnId, "archived")) {
-      jobUpdates.archivedReason = archivedReason ?? job.archivedReason;
-    } else if (isColumnStage(job.columnId, "archived")) {
-      jobUpdates.archivedReason = undefined;
-    }
-  }
+  const positions = getPositionsBetween(jobs.length, otherJobs[index - 1], otherJobs[index]);
 
   return {
-    jobUpdates,
-    repositions:
-      positionBetween === undefined
-        ? otherJobs.map((otherJob, otherIndex) => ({
-            id: otherJob.id,
-            position: (otherIndex < index ? otherIndex + 1 : otherIndex + 2) * positionStep,
-          }))
-        : [],
+    jobUpdates: jobs.map((job, jobIndex) => ({
+      changes: getJobChanges(
+        job,
+        move,
+        positions?.[jobIndex] ?? (index + jobIndex + 1) * positionStep,
+      ),
+      id: job.id,
+    })),
+    repositions: positions
+      ? []
+      : otherJobs.map(({ id }, otherIndex) => ({
+          id,
+          position: (otherIndex < index ? otherIndex + 1 : otherIndex + jobs.length + 1) * positionStep,
+        })),
   };
 }

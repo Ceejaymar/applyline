@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { deleteJobPermanently, updateJob } from "@/lib/db";
+import { archiveJob, deleteJobPermanently, updateJob } from "@/lib/db";
 import { defaultBoard, defaultColumns } from "@/lib/schemas";
 import { useBoardData, type BoardJob } from "@/lib/use-jobs";
 import { useApplylineUiStore } from "@/store/applyline-ui-store";
@@ -15,6 +15,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => page.pathname }));
 vi.mock("@/lib/use-jobs", () => ({ useBoardData: vi.fn() }));
 vi.mock("@/lib/db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/db")>()),
+  archiveJob: vi.fn(),
   deleteJobPermanently: vi.fn(),
   updateJob: vi.fn(),
 }));
@@ -106,6 +107,15 @@ describe("JobDrawer", () => {
 
     await waitFor(() => expect(deleteJobPermanently).toHaveBeenCalledWith("job_1"));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("archives right away", async () => {
+    const { user } = openDrawer("job_1");
+
+    await user.click(await screen.findByRole("button", { name: "Archive" }));
+
+    expect(archiveJob).toHaveBeenCalledWith("job_1");
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
   });
 
   it("closes when the page changes", async () => {

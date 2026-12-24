@@ -66,7 +66,7 @@ export function BoardIcon({ name, ...props }: LucideProps & { name?: string }) {
   return createElement(iconsByValue.get(name ?? "") ?? BriefcaseBusiness, props);
 }
 
-/** A board or column icon in a square tinted with its accent color. */
+/** A two-tone board or column icon in a square, all in shades of its accent color. */
 export function BoardIconTile({
   className,
   color,
@@ -85,7 +85,7 @@ export function BoardIconTile({
         className,
       )}
     >
-      <BoardIcon name={icon} />
+      <BoardIcon fill="currentColor" fillOpacity={0.25} name={icon} />
     </span>
   );
 }

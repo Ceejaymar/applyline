@@ -4,7 +4,7 @@ A local-first job application tracker that runs entirely in your browser. No acc
 
 ## Overview
 
-Applyline is a Kanban-style pipeline for tracking job applications. You drag cards through columns, log contacts, and get a metrics view of your pipeline health. Keep separate searches on separate boards. Everything is stored in IndexedDB on your device.
+Applyline is a Kanban-style pipeline for tracking job applications. You drag cards through columns, select several to move or delete at once, log contacts, and get a metrics view of your pipeline health. Keep separate searches on separate boards. Everything is stored in IndexedDB on your device.
 
 ## Tech stack
 
@@ -128,6 +128,7 @@ src/
 └── store/
     ├── applyline-ui-store.ts  # Active board and job, dialog state, column sorts
     ├── board-drag-store.ts    # Live drag state
+    ├── job-selection-store.ts # Selected jobs
     └── toast-store.ts         # Pop-up messages
 extension/
 ├── manifest.json         # Manifest V3 config for local unpacked testing
@@ -151,7 +152,8 @@ npm run test:run
 | `src/features/capture/capture-page.test.tsx` | Loading, editing, retrying and saving extension drafts |
 | `src/features/jobs/job-drawer.test.tsx` | Editing, duplicate warning, deleting, closing on navigation |
 | `src/features/metrics/metrics.test.ts` | KPI calculations, rate formulas, stale-job counts, top-source/tag ranking |
-| `src/lib/db.test.ts` | `moveJobToColumn` integration — column updates, timestamp writes, `appliedAt`/`rejectedAt` side-effects, activity creation |
+| `src/features/jobs/selection-bar.test.tsx` | Moving, deleting and clearing the selected jobs |
+| `src/lib/db.test.ts` | Moving and deleting jobs, one or several at once — column updates, timestamp writes, `appliedAt`/`rejectedAt` side-effects, activity creation |
 
 ## Future roadmap
 

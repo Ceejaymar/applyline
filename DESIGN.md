@@ -226,8 +226,8 @@ The primary unit of the interface. Information-dense, horizontally compact, vert
 ### Navigation
 
 - **Style:** Sticky header (z-40, `bg-background/94 backdrop-blur`), 56px tall, 20px side padding
-- **Logo mark:** 32×32px square, Ocean Slate fill, white briefcase icon
-- **Nav items:** Ghost pill buttons, icon + label. On mobile (<640px): icon only (label is `sr-only`). On desktop: icon + label visible.
+- **Logo mark:** 32×32px square, Ocean Slate fill, "AL" in bold 14px text
+- **Nav items:** Ghost pill buttons, 20px two-tone icon (text color with a 25% fill) + label. On mobile (<640px): icon only (label is `sr-only`). On desktop: icon + label visible.
 - **Active state:** Primary foreground text, slightly elevated background via `bg-secondary/70`
 - **Theme toggle:** Ghost icon button, rightmost
 
@@ -235,7 +235,7 @@ The primary unit of the interface. Information-dense, horizontally compact, vert
 
 The structural container for job cards. Not a card itself — the column is an untouched background element.
 
-- **Header:** Column name (Headline, 1rem/600), card count badge (Label, secondary), icon (column accent color, 16px)
+- **Header:** Column name (Headline, 1rem/600), card count badge (Label, secondary), two-tone icon (column accent color with a 25% fill, 18px in a 28px tile)
 - **Body:** Vertical stack of job cards, 8px gap, internal 8px padding
 - **Empty state:** Dashed border placeholder with aria-label, low-opacity prompt text
 - **Accent colors available:** amber, blue, green, teal, violet, red, slate, zinc (mapped to Tailwind `bg-*-400/500` utilities)

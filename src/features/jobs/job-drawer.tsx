@@ -17,7 +17,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ArchiveMoveDialog } from "@/features/jobs/archive-move-dialog";
 import { JobFormFields } from "@/features/jobs/job-form-fields";
 import {
   jobFormSchema,
@@ -29,7 +28,7 @@ import { JobReadView } from "@/features/jobs/job-read-view";
 import { useDuplicateCheck } from "@/features/jobs/use-duplicate-check";
 import { formatRelativeWithAbsoluteTime } from "@/lib/dates";
 import { archiveJob, deleteJobPermanently, updateJob } from "@/lib/db";
-import { isColumnStage, type ArchivedReason } from "@/lib/schemas";
+import { isColumnStage } from "@/lib/schemas";
 import { useBoardData, type BoardJob } from "@/lib/use-jobs";
 import { useNow } from "@/lib/use-now";
 import { useApplylineUiStore } from "@/store/applyline-ui-store";
@@ -83,7 +82,6 @@ function JobDrawerContent({ job }: { job: BoardJob }) {
   const openJob = useApplylineUiStore((state) => state.openJob);
   const now = useNow();
   const [isEditing, setIsEditing] = useState(true);
-  const [isArchiveDialogOpen, setIsArchiveDialogOpen] = useState(false);
   const form = useForm<JobFormValues>({
     defaultValues: getJobFormValues(job),
     resolver: zodResolver(jobFormSchema),
@@ -101,9 +99,9 @@ function JobDrawerContent({ job }: { job: BoardJob }) {
   const { isDirty, isSubmitting } = form.formState;
   const source = sources.find(({ id }) => id === job.sourceId);
   const boardId = columns.find((column) => column.id === job.columnId)?.boardId;
-  const canArchive = columns.some(
-    (column) => column.boardId === boardId && isColumnStage(column.id, "archived"),
-  );
+  const canArchive =
+    !isColumnStage(job.columnId, "archived") &&
+    columns.some((column) => column.boardId === boardId && isColumnStage(column.id, "archived"));
   const saveButtonProps = {
     disabled: !isDirty || isSubmitting,
     form: formId,
@@ -122,9 +120,8 @@ function JobDrawerContent({ job }: { job: BoardJob }) {
     closeJob();
   }
 
-  async function confirmArchive(archivedReason?: ArchivedReason) {
-    await archiveJob(job.id, archivedReason);
-    setIsArchiveDialogOpen(false);
+  async function archive() {
+    await archiveJob(job.id);
     setIsEditing(false);
   }
 
@@ -215,7 +212,7 @@ function JobDrawerContent({ job }: { job: BoardJob }) {
           <ConfirmDeleteButton onDelete={deleteJob} />
           <div className="flex flex-wrap justify-end gap-2">
             {canArchive ? (
-              <Button onClick={() => setIsArchiveDialogOpen(true)} variant="outline">
+              <Button onClick={archive} variant="outline">
                 <Archive />
                 Archive
               </Button>
@@ -235,13 +232,6 @@ function JobDrawerContent({ job }: { job: BoardJob }) {
           </div>
         </div>
       </div>
-
-      <ArchiveMoveDialog
-        job={job}
-        onCancel={() => setIsArchiveDialogOpen(false)}
-        onConfirm={confirmArchive}
-        open={isArchiveDialogOpen}
-      />
     </>
   );
 }

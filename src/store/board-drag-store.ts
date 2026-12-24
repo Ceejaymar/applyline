@@ -6,19 +6,23 @@ import type { DropTarget } from "@/features/jobs/board-drag";
 
 const landedHighlightMs = 1200;
 
-type LandedJob = {
-  jobId: string;
+type LandedJobs = {
+  jobIds: string[];
+  /** Moves keyboard focus to the first job. */
   shouldFocus: boolean;
 };
 
 type BoardDragState = {
+  /** The card under the pointer. */
   draggingJobId: string | null;
+  /** Every job the drag moves: more than one when a selected card is dragged. */
+  draggingJobIds: string[];
   dropTarget: DropTarget | null;
-  landedJob: LandedJob | null;
+  landedJobs: LandedJobs | null;
   endDrag: () => void;
-  markLanded: (landedJob: LandedJob) => void;
+  markLanded: (landedJobs: LandedJobs) => void;
   setDropTarget: (dropTarget: DropTarget | null) => void;
-  startDrag: (jobId: string) => void;
+  startDrag: (jobId: string, jobIds: string[]) => void;
 };
 
 function isSameTarget(a: DropTarget | null, b: DropTarget | null) {
@@ -31,14 +35,15 @@ function isSameTarget(a: DropTarget | null, b: DropTarget | null) {
  */
 export const useBoardDragStore = create<BoardDragState>()((set, get) => ({
   draggingJobId: null,
+  draggingJobIds: [],
   dropTarget: null,
-  landedJob: null,
-  endDrag: () => set({ draggingJobId: null, dropTarget: null }),
-  markLanded: (landedJob) => {
-    set({ landedJob });
+  landedJobs: null,
+  endDrag: () => set({ draggingJobId: null, draggingJobIds: [], dropTarget: null }),
+  markLanded: (landedJobs) => {
+    set({ landedJobs });
     window.setTimeout(() => {
-      if (get().landedJob === landedJob) {
-        set({ landedJob: null });
+      if (get().landedJobs === landedJobs) {
+        set({ landedJobs: null });
       }
     }, landedHighlightMs);
   },
@@ -47,5 +52,6 @@ export const useBoardDragStore = create<BoardDragState>()((set, get) => ({
       set({ dropTarget });
     }
   },
-  startDrag: (draggingJobId) => set({ draggingJobId, dropTarget: null }),
+  startDrag: (draggingJobId, draggingJobIds) =>
+    set({ draggingJobId, draggingJobIds, dropTarget: null }),
 }));
