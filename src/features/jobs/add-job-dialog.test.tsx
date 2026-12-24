@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createJob } from "@/lib/db";
-import { defaultColumns } from "@/lib/schemas";
+import { defaultBoard, defaultColumns } from "@/lib/schemas";
 import type { BoardJob } from "@/lib/use-jobs";
 import { useApplylineUiStore } from "@/store/applyline-ui-store";
 
@@ -36,8 +36,10 @@ describe("AddJobDialog duplicate warning", () => {
 
     render(
       <AddJobDialog
+        boards={[defaultBoard]}
         columns={defaultColumns}
         companies={[]}
+        defaultColumnId={defaultColumns[0].id}
         jobs={[existingJob]}
         onCreated={vi.fn()}
         sources={[]}

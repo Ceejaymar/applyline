@@ -1,4 +1,4 @@
-import { DEFAULT_COLUMN_IDS, DEFAULT_SOURCE_IDS, type Source } from "@/lib/schemas";
+import { DEFAULT_SOURCE_IDS, isColumnStage, type Source } from "@/lib/schemas";
 import type { BoardJob } from "@/lib/use-jobs";
 
 const noUpdateThresholdMs = 14 * 24 * 60 * 60 * 1000;
@@ -121,10 +121,7 @@ export function sortJobsForColumn(jobs: BoardJob[], sort: JobColumnSort = "lates
 }
 
 export function isNoUpdate14DaysJob(job: BoardJob, now = new Date()) {
-  if (
-    job.columnId !== DEFAULT_COLUMN_IDS.applied &&
-    job.columnId !== DEFAULT_COLUMN_IDS.interview
-  ) {
+  if (!isColumnStage(job.columnId, "applied") && !isColumnStage(job.columnId, "interview")) {
     return false;
   }
 

@@ -16,6 +16,8 @@ import Link from "next/link";
 
 import { buttonVariants } from "@/components/ui/button";
 import { Button } from "@/components/ui/button";
+import { BoardSwitcher } from "@/features/boards/board-switcher";
+import { useActiveBoard } from "@/features/boards/use-active-board";
 import { JobDrawer } from "@/features/jobs/job-drawer";
 import {
   calculateMetrics,
@@ -955,15 +957,21 @@ const VIEWS: { id: MetricsView; label: string }[] = [
 export function MetricsPage() {
   const {
     activities,
-    columns,
+    boards,
+    columns: allColumns,
     companies,
     contacts,
     jobContacts,
-    jobs,
+    jobs: allJobs,
     sources,
     isLoading,
     error,
   } = useBoardData();
+  const {
+    board,
+    boardColumns: columns,
+    boardJobs: jobs,
+  } = useActiveBoard({ boards, columns: allColumns, jobs: allJobs });
   const activeJobId = useApplylineUiStore((state) => state.activeJobId);
   const openJob = useApplylineUiStore((state) => state.openJob);
   const now = useNow();
@@ -976,7 +984,7 @@ export function MetricsPage() {
     () => calculatePipelineMetrics({ activities, columns, jobs }),
     [activities, columns, jobs],
   );
-  const activeJob = jobs.find((job) => job.id === activeJobId) ?? null;
+  const activeJob = allJobs.find((job) => job.id === activeJobId) ?? null;
 
   if (error) {
     return (
@@ -995,7 +1003,16 @@ export function MetricsPage() {
             How your job search is moving.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {board ? (
+            <BoardSwitcher
+              board={board}
+              boards={boards}
+              columns={allColumns}
+              jobs={allJobs}
+              variant="button"
+            />
+          ) : null}
           <span className="text-sm text-muted-foreground">
             {isLoading ? "Loading..." : `${metrics.totalJobs} tracked jobs`}
           </span>
@@ -1074,12 +1091,13 @@ export function MetricsPage() {
 
       <JobDrawer
         activities={activities}
-        columns={columns}
+        boards={boards}
+        columns={allColumns}
         companies={companies}
         contacts={contacts}
         job={activeJob}
         jobContacts={jobContacts}
-        jobs={jobs}
+        jobs={allJobs}
         sources={sources}
       />
     </div>

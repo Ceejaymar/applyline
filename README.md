@@ -4,7 +4,7 @@ A local-first job application tracker that runs entirely in your browser. No acc
 
 ## Overview
 
-Applyline is a Kanban-style pipeline for tracking job applications. You drag cards through columns, log contacts, and get a metrics view of your pipeline health. Everything is stored in IndexedDB on your device.
+Applyline is a Kanban-style pipeline for tracking job applications. You drag cards through columns, log contacts, and get a metrics view of your pipeline health. Keep separate searches on separate boards. Everything is stored in IndexedDB on your device.
 
 ## Tech stack
 

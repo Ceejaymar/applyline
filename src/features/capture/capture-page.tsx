@@ -27,6 +27,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { ColumnOptions } from "@/features/boards/column-options";
+import { useActiveBoard } from "@/features/boards/use-active-board";
 import { CompanyAutocomplete } from "@/features/companies/company-autocomplete";
 import {
   captureDraftSchema,
@@ -37,6 +39,7 @@ import { findPossibleDuplicateJob } from "@/features/jobs/job-helpers";
 import { createJob, findOrCreateSourceByName } from "@/lib/db";
 import {
   DEFAULT_COLUMN_IDS,
+  isColumnStage,
   DEFAULT_SOURCE_IDS,
   type CompanyBrandMetadata,
   type Source,
@@ -383,7 +386,8 @@ function DuplicateWarning({
           <h2 className="font-semibold">Possible duplicate</h2>
           <p className="text-sm">
             Applyline already has {duplicateJob.title} at{" "}
-            {duplicateJob.companyName}.
+            {duplicateJob.companyName}
+            {duplicateJob.boardName ? ` on ${duplicateJob.boardName}` : null}.
           </p>
         </div>
       </div>
@@ -410,6 +414,7 @@ function DuplicateWarning({
 export function CapturePageClient() {
   const router = useRouter();
   const {
+    boards,
     columns,
     companies,
     error: boardError,
@@ -417,6 +422,8 @@ export function CapturePageClient() {
     jobs,
     sources,
   } = useBoardData();
+  // Captured jobs go to the board that was open last.
+  const { boardColumns } = useActiveBoard({ boards, columns, jobs });
   const [mode, setMode] = useState<CaptureMode>("waiting");
   const [message, setMessage] = useState(
     "Waiting for a job draft from the extension.",
@@ -428,8 +435,8 @@ export function CapturePageClient() {
   const hasReadHashRef = useRef(false);
   const hasLoadedDraftRef = useRef(false);
   const defaultColumnId =
-    columns.find((column) => column.id === DEFAULT_COLUMN_IDS.wishlist)?.id ??
-    columns[0]?.id ??
+    boardColumns.find((column) => isColumnStage(column.id, "wishlist"))?.id ??
+    boardColumns[0]?.id ??
     DEFAULT_COLUMN_IDS.wishlist;
   const selectedSource = useMemo(
     () => sources.find((source) => source.id === formValues?.sourceId),
@@ -751,6 +758,13 @@ export function CapturePageClient() {
     );
   }
 
+  const destinationColumn = columns.find((column) => column.id === formValues?.columnId);
+  const destinationLabel = [
+    boards.find((board) => board.id === destinationColumn?.boardId)?.name,
+    destinationColumn?.name,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const duplicateWarning = duplicateJob ? (
     <DuplicateWarning
       duplicateJob={duplicateJob}
@@ -902,6 +916,9 @@ export function CapturePageClient() {
                   />
                   <Field label="Compensation" value={formValues.compensation} />
                   <Field label="Tags" value={formValues.tagsText} />
+                  {boards.length > 1 ? (
+                    <Field label="Saves to" value={destinationLabel} />
+                  ) : null}
                   <div className="sm:col-span-2">
                     <Field label="Description" value={formValues.description} />
                   </div>
@@ -968,11 +985,7 @@ export function CapturePageClient() {
                       onChange={(event) => updateField("columnId", event)}
                       value={formValues.columnId}
                     >
-                      {columns.map((column) => (
-                        <option key={column.id} value={column.id}>
-                          {column.name}
-                        </option>
-                      ))}
+                      <ColumnOptions boards={boards} columns={columns} />
                     </Select>
                   </FormField>
                   <FormField id="capture-location" label="Location">

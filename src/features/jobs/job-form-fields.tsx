@@ -9,15 +9,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { ColumnOptions } from "@/features/boards/column-options";
 import { CompanyAutocomplete } from "@/features/companies/company-autocomplete";
 import { getBoardIcon } from "@/features/jobs/board-icons";
 import type { JobFormValues } from "@/features/jobs/job-form-schema";
 import { inferSourceIdFromLink, isReferralSource } from "@/features/jobs/job-helpers";
 import { createSource } from "@/lib/db";
-import type { Column, Company, Source } from "@/lib/schemas";
+import type { Board, Column, Company, Source } from "@/lib/schemas";
 
 type JobFormFieldsProps = {
   collapsible?: boolean;
+  boards: Board[];
   columns: Column[];
   companies: Company[];
   form: UseFormReturn<JobFormValues>;
@@ -132,7 +134,7 @@ function SourceField({
   );
 }
 
-export function JobFormFields({ collapsible, columns, companies, form, sources }: JobFormFieldsProps) {
+export function JobFormFields({ boards, collapsible, columns, companies, form, sources }: JobFormFieldsProps) {
   const id = useId();
   const errors = form.formState.errors;
   const isLinkDirty = Boolean(form.formState.dirtyFields.link);
@@ -174,11 +176,7 @@ export function JobFormFields({ collapsible, columns, companies, form, sources }
           <div className="grid gap-2">
             <Label htmlFor={`${id}-columnId`}>Status</Label>
             <Select id={`${id}-columnId`} {...form.register("columnId")}>
-              {columns.map((column) => (
-                <option key={column.id} value={column.id}>
-                  {column.name}
-                </option>
-              ))}
+              <ColumnOptions boards={boards} columns={columns} />
             </Select>
           </div>
           <SourceField form={form} inputId={`${id}-sourceId`} sources={sources} />

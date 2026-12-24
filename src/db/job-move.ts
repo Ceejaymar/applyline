@@ -1,4 +1,4 @@
-import { DEFAULT_COLUMN_IDS, type ArchivedReason, type Job } from "@/lib/schemas";
+import { isColumnStage, isSameStage, type ArchivedReason, type Job } from "@/lib/schemas";
 
 import { sortJobsForPersistence } from "./utils";
 
@@ -80,20 +80,20 @@ export function planJobMove({
     updatedAt: timestamp,
   };
 
-  if (!isSameColumn) {
+  if (!isSameStage(job.columnId, columnId)) {
     jobUpdates.lastStatusChangedAt = timestamp;
 
-    if (columnId === DEFAULT_COLUMN_IDS.applied && !job.appliedAt) {
+    if (isColumnStage(columnId, "applied") && !job.appliedAt) {
       jobUpdates.appliedAt = timestamp;
     }
 
-    if (columnId === DEFAULT_COLUMN_IDS.rejected && !job.rejectedAt) {
+    if (isColumnStage(columnId, "rejected") && !job.rejectedAt) {
       jobUpdates.rejectedAt = timestamp;
     }
 
-    if (columnId === DEFAULT_COLUMN_IDS.archived) {
+    if (isColumnStage(columnId, "archived")) {
       jobUpdates.archivedReason = archivedReason ?? job.archivedReason;
-    } else if (job.columnId === DEFAULT_COLUMN_IDS.archived) {
+    } else if (isColumnStage(job.columnId, "archived")) {
       jobUpdates.archivedReason = undefined;
     }
   }

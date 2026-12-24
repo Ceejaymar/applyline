@@ -48,9 +48,11 @@ import {
   unlinkContactFromJob,
   updateJob,
 } from "@/lib/db";
+import { isColumnStage } from "@/lib/schemas";
 import type {
   Activity,
   ArchivedReason,
+  Board,
   Column,
   Company,
   Contact,
@@ -72,6 +74,7 @@ import { useApplylineUiStore } from "@/store/applyline-ui-store";
 
 type JobDrawerProps = {
   activities: Activity[];
+  boards: Board[];
   columns: Column[];
   companies: Company[];
   contacts: Contact[];
@@ -519,6 +522,7 @@ function JobReadView({
 
 export function JobDrawer({
   activities,
+  boards,
   columns,
   companies,
   contacts,
@@ -541,6 +545,10 @@ export function JobDrawer({
   const form = useForm<JobFormValues>({
     resolver: zodResolver(jobFormSchema),
   });
+  const boardId = columns.find((column) => column.id === job?.columnId)?.boardId;
+  const canArchive = columns.some(
+    (column) => column.boardId === boardId && isColumnStage(column.id, "archived"),
+  );
   const isDirty = form.formState.isDirty;
   const isSubmitting = form.formState.isSubmitting;
   const source = sources.find((nextSource) => nextSource.id === job?.sourceId);
@@ -738,6 +746,7 @@ export function JobDrawer({
                 />
               ) : null}
               <JobFormFields
+                boards={boards}
                 columns={columns}
                 companies={companies}
                 form={form}
@@ -761,10 +770,12 @@ export function JobDrawer({
                   </Button>
                 )}
                 <div className="flex flex-wrap justify-end gap-2">
-                  <Button onClick={onArchive} type="button" variant="outline">
-                    <Archive />
-                    Archive
-                  </Button>
+                  {canArchive ? (
+                    <Button onClick={onArchive} type="button" variant="outline">
+                      <Archive />
+                      Archive
+                    </Button>
+                  ) : null}
                   <Button onClick={cancelEditing} type="button" variant="ghost">
                     <X />
                     Cancel
@@ -819,10 +830,12 @@ export function JobDrawer({
                     Delete
                   </Button>
                 )}
-                <Button onClick={onArchive} type="button" variant="outline">
-                  <Archive />
-                  Archive
-                </Button>
+                {canArchive ? (
+                  <Button onClick={onArchive} type="button" variant="outline">
+                    <Archive />
+                    Archive
+                  </Button>
+                ) : null}
               </div>
             </div>
           )

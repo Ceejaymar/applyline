@@ -1,4 +1,4 @@
-import { DEFAULT_COLUMN_IDS, type Activity, type Column } from "@/lib/schemas";
+import { DEFAULT_COLUMN_IDS, isColumnStage, type Activity, type Column } from "@/lib/schemas";
 import type { BoardJob } from "@/lib/use-jobs";
 
 // ---------------------------------------------------------------------------
@@ -82,11 +82,11 @@ function toRate(numerator: number, denominator: number): number {
 }
 
 function isAppliedJob(job: BoardJob): boolean {
-  return Boolean(job.appliedAt) || job.columnId !== DEFAULT_COLUMN_IDS.wishlist;
+  return Boolean(job.appliedAt) || !isColumnStage(job.columnId, "wishlist");
 }
 
-function everMovedTo(activities: Activity[], columnId: string): boolean {
-  return activities.some((a) => a.type === "moved" && a.toColumnId === columnId);
+function everMovedTo(activities: Activity[], stage: keyof typeof DEFAULT_COLUMN_IDS): boolean {
+  return activities.some((a) => a.type === "moved" && isColumnStage(a.toColumnId, stage));
 }
 
 const ARCHIVED_REASON_LABELS: Record<string, string> = {
@@ -121,53 +121,54 @@ export function calculatePipelineMetrics({
     }
   }
 
-  const columnColorById = new Map(columns.map((c) => [c.id, c.color]));
+  const getStageColor = (stage: keyof typeof DEFAULT_COLUMN_IDS) =>
+    columns.find((column) => isColumnStage(column.id, stage))?.color;
 
   // --- Core counts ---
 
   const appliedCount = jobs.filter(isAppliedJob).length;
   const pendingAppliedCount = jobs.filter(
-    (job) => job.columnId === DEFAULT_COLUMN_IDS.applied,
+    (job) => isColumnStage(job.columnId, "applied"),
   ).length;
   const noResponseCount = jobs.filter(
-    (job) => job.columnId === DEFAULT_COLUMN_IDS.noResponse,
+    (job) => isColumnStage(job.columnId, "noResponse"),
   ).length;
   const archivedCount = jobs.filter(
-    (job) => job.columnId === DEFAULT_COLUMN_IDS.archived,
+    (job) => isColumnStage(job.columnId, "archived"),
   ).length;
 
   // Reached interview: currently in interview/offer OR ever moved to interview/offer
   const interviewReachedCount = jobs.filter((job) => {
     if (
-      job.columnId === DEFAULT_COLUMN_IDS.interview ||
-      job.columnId === DEFAULT_COLUMN_IDS.offer
+      isColumnStage(job.columnId, "interview") ||
+      isColumnStage(job.columnId, "offer")
     ) {
       return true;
     }
     const jobActivities = activitiesByJobId.get(job.id) ?? [];
     return (
-      everMovedTo(jobActivities, DEFAULT_COLUMN_IDS.interview) ||
-      everMovedTo(jobActivities, DEFAULT_COLUMN_IDS.offer)
+      everMovedTo(jobActivities, "interview") ||
+      everMovedTo(jobActivities, "offer")
     );
   }).length;
 
   // Offer: currently in offer OR ever moved to offer
   const offerCount = jobs.filter((job) => {
-    if (job.columnId === DEFAULT_COLUMN_IDS.offer) return true;
+    if (isColumnStage(job.columnId, "offer")) return true;
     const jobActivities = activitiesByJobId.get(job.id) ?? [];
-    return everMovedTo(jobActivities, DEFAULT_COLUMN_IDS.offer);
+    return everMovedTo(jobActivities, "offer");
   }).length;
 
   // Rejected: currently in rejected OR rejectedAt is set OR ever moved to rejected
   const rejectedCount = jobs.filter((job) => {
-    if (job.columnId === DEFAULT_COLUMN_IDS.rejected) return true;
+    if (isColumnStage(job.columnId, "rejected")) return true;
     if (job.rejectedAt) return true;
     const jobActivities = activitiesByJobId.get(job.id) ?? [];
-    return everMovedTo(jobActivities, DEFAULT_COLUMN_IDS.rejected);
+    return everMovedTo(jobActivities, "rejected");
   }).length;
 
   // --- Archived breakdown by reason ---
-  const archivedJobs = jobs.filter((job) => job.columnId === DEFAULT_COLUMN_IDS.archived);
+  const archivedJobs = jobs.filter((job) => isColumnStage(job.columnId, "archived"));
   const archivedByReason = new Map<string, number>();
   for (const job of archivedJobs) {
     const reason = job.archivedReason ?? "other";
@@ -201,21 +202,21 @@ export function calculatePipelineMetrics({
       label: "Applied",
       count: appliedCount,
       rate: 100,
-      color: columnColorById.get(DEFAULT_COLUMN_IDS.applied),
+      color: getStageColor("applied"),
     },
     {
       id: DEFAULT_COLUMN_IDS.interview,
       label: "Interview",
       count: interviewReachedCount,
       rate: toRate(interviewReachedCount, appliedCount),
-      color: columnColorById.get(DEFAULT_COLUMN_IDS.interview),
+      color: getStageColor("interview"),
     },
     {
       id: DEFAULT_COLUMN_IDS.offer,
       label: "Offer",
       count: offerCount,
       rate: toRate(offerCount, appliedCount),
-      color: columnColorById.get(DEFAULT_COLUMN_IDS.offer),
+      color: getStageColor("offer"),
     },
   ];
 
@@ -226,21 +227,21 @@ export function calculatePipelineMetrics({
       label: "Rejected",
       count: rejectedCount,
       rate: toRate(rejectedCount, appliedCount),
-      color: columnColorById.get(DEFAULT_COLUMN_IDS.rejected),
+      color: getStageColor("rejected"),
     },
     {
       id: DEFAULT_COLUMN_IDS.noResponse,
       label: "No Response",
       count: noResponseCount,
       rate: toRate(noResponseCount, appliedCount),
-      color: columnColorById.get(DEFAULT_COLUMN_IDS.noResponse),
+      color: getStageColor("noResponse"),
     },
     {
       id: DEFAULT_COLUMN_IDS.archived,
       label: "Archived",
       count: archivedCount,
       rate: toRate(archivedCount, appliedCount),
-      color: columnColorById.get(DEFAULT_COLUMN_IDS.archived),
+      color: getStageColor("archived"),
     },
   ];
 

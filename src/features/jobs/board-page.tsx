@@ -12,6 +12,8 @@ import { AlertTriangle, CheckCircle2, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { planJobMove } from "@/db/job-move";
 import { sortJobsForPersistence } from "@/db/utils";
+import { BoardSwitcher } from "@/features/boards/board-switcher";
+import { useActiveBoard } from "@/features/boards/use-active-board";
 import { AddJobDialog } from "@/features/jobs/add-job-dialog";
 import { ArchiveMoveDialog } from "@/features/jobs/archive-move-dialog";
 import { BoardColumn } from "@/features/jobs/board-column";
@@ -36,7 +38,7 @@ import {
   type OptimisticMove,
 } from "@/features/jobs/optimistic-moves";
 import { moveJobToColumn } from "@/lib/db";
-import { DEFAULT_COLUMN_IDS, type ArchivedReason } from "@/lib/schemas";
+import { isColumnStage, type ArchivedReason } from "@/lib/schemas";
 import { useNow } from "@/lib/use-now";
 import { useBoardData, type BoardJob } from "@/lib/use-jobs";
 import { useApplylineUiStore } from "@/store/applyline-ui-store";
@@ -62,7 +64,8 @@ type BoardToast = {
 export function BoardPage() {
   const {
     activities,
-    columns,
+    boards,
+    columns: allColumns,
     companies,
     contacts,
     jobContacts,
@@ -85,10 +88,16 @@ export function BoardPage() {
   const [toast, setToast] = useState<BoardToast | null>(null);
   const [moveAnnouncement, setMoveAnnouncement] = useState("");
   const boardRef = useRef<HTMLDivElement | null>(null);
-  const jobs = useMemo(
+  const allJobs = useMemo(
     () => applyOptimisticMoves(savedJobs, optimisticMoves),
     [optimisticMoves, savedJobs],
   );
+  const {
+    board,
+    boardColumns: columns,
+    boardJobs: jobs,
+  } = useActiveBoard({ boards, columns: allColumns, jobs: allJobs });
+  const boardId = board?.id;
   const tags = useMemo(
     () =>
       Array.from(new Set(jobs.flatMap((job) => job.tags)))
@@ -130,7 +139,7 @@ export function BoardPage() {
       ]),
     );
   }, [columnSorts, columns, filteredJobs]);
-  const activeJob = jobs.find((job) => job.id === activeJobId) ?? null;
+  const activeJob = allJobs.find((job) => job.id === activeJobId) ?? null;
   const hasColumns = !isLoading && columns.length > 0;
 
   useEffect(() => {
@@ -164,6 +173,14 @@ export function BoardPage() {
     const timeoutId = window.setTimeout(() => setToast(null), 5000);
     return () => window.clearTimeout(timeoutId);
   }, [toast]);
+
+  // Tags and searches from one board rarely make sense on the next.
+  useEffect(() => {
+    setSearch("");
+    setSelectedTag("");
+    setSelectedSource("");
+    setComputedFilter("");
+  }, [boardId]);
 
   useEffect(() => {
     setOptimisticMoves((moves) => getPendingMoves(savedJobs, moves));
@@ -227,8 +244,8 @@ export function BoardPage() {
     const job = jobs.find((nextJob) => nextJob.id === move.jobId);
 
     if (
-      move.targetColumnId === DEFAULT_COLUMN_IDS.archived &&
-      job?.columnId !== DEFAULT_COLUMN_IDS.archived
+      isColumnStage(move.targetColumnId, "archived") &&
+      !isColumnStage(job?.columnId, "archived")
     ) {
       setPendingArchiveMove(move);
       return;
@@ -339,7 +356,7 @@ export function BoardPage() {
       element: boardRef.current,
       getAllowedAxis: () => "horizontal",
     });
-  }, [hasColumns]);
+  }, [boardId, hasColumns]);
 
   async function confirmArchiveMove(archivedReason?: ArchivedReason) {
     if (!pendingArchiveMove) {
@@ -392,6 +409,13 @@ export function BoardPage() {
         {moveAnnouncement}
       </div>
       <BoardToolbar
+        boardSwitcher={
+          board ? (
+            <BoardSwitcher board={board} boards={boards} columns={allColumns} jobs={allJobs} />
+          ) : (
+            "Board"
+          )
+        }
         computedFilter={computedFilter}
         jobCount={filteredJobs.length}
         onComputedFilterChange={setComputedFilter}
@@ -430,6 +454,7 @@ export function BoardPage() {
       ) : (
         <div
           className="flex min-h-0 min-w-0 flex-1 items-stretch gap-3 overflow-x-auto overflow-y-hidden pb-4 [scrollbar-width:thin]"
+          key={boardId}
           ref={boardRef}
         >
           {columns.map((column) => (
@@ -449,18 +474,21 @@ export function BoardPage() {
       )}
       <JobDrawer
         activities={activities}
-        columns={columns}
+        boards={boards}
+        columns={allColumns}
         companies={companies}
         contacts={contacts}
         job={activeJob}
         jobContacts={jobContacts}
-        jobs={jobs}
+        jobs={allJobs}
         sources={sources}
       />
       <AddJobDialog
-        columns={columns}
+        boards={boards}
+        columns={allColumns}
         companies={companies}
-        jobs={jobs}
+        defaultColumnId={columns[0]?.id}
+        jobs={allJobs}
         onCreated={() =>
           setToast({
             type: "success",
@@ -469,7 +497,11 @@ export function BoardPage() {
         }
         sources={sources}
       />
-      <ColumnCreateDialog open={isCreatingColumn} onOpenChange={setIsCreatingColumn} />
+      <ColumnCreateDialog
+        boardId={boardId}
+        onOpenChange={setIsCreatingColumn}
+        open={isCreatingColumn}
+      />
       <ArchiveMoveDialog
         job={jobs.find((job) => job.id === pendingArchiveMove?.jobId) ?? null}
         onCancel={() => setPendingArchiveMove(null)}

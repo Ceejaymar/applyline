@@ -38,6 +38,7 @@ const previewItems: Array<{ key: keyof BackupPreview; label: string }> = [
   { key: "jobs", label: "Jobs" },
   { key: "companies", label: "Companies" },
   { key: "contacts", label: "Contacts" },
+  { key: "boards", label: "Boards" },
   { key: "columns", label: "Columns" },
   { key: "activities", label: "Activities" },
   { key: "sources", label: "Sources" },
@@ -221,7 +222,7 @@ function DataSection() {
           />
         </div>
         <p className="text-xs text-muted-foreground">
-          Backup JSON includes columns, jobs, companies, contacts, job links, activities, and sources.
+          Backup JSON includes boards, columns, jobs, companies, contacts, job links, activities, and sources.
         </p>
       </div>
 

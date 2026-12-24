@@ -24,21 +24,25 @@ import {
 } from "@/features/jobs/job-form-schema";
 import { findPossibleDuplicateJob } from "@/features/jobs/job-helpers";
 import { createJob } from "@/lib/db";
-import { DEFAULT_COLUMN_IDS, type Column, type Company, type Source } from "@/lib/schemas";
+import { DEFAULT_COLUMN_IDS, type Board, type Column, type Company, type Source } from "@/lib/schemas";
 import type { BoardJob } from "@/lib/use-jobs";
 import { useApplylineUiStore } from "@/store/applyline-ui-store";
 
 type AddJobDialogProps = {
+  boards: Board[];
   columns: Column[];
   companies: Company[];
+  defaultColumnId: string | undefined;
   jobs: BoardJob[];
   onCreated: () => void;
   sources: Source[];
 };
 
 export function AddJobDialog({
+  boards,
   columns,
   companies,
+  defaultColumnId,
   jobs,
   onCreated,
   sources,
@@ -61,11 +65,11 @@ export function AddJobDialog({
 
     form.reset({
       ...emptyJobFormValues,
-      columnId: createColumnId ?? columns[0]?.id ?? DEFAULT_COLUMN_IDS.wishlist,
+      columnId: createColumnId ?? defaultColumnId ?? DEFAULT_COLUMN_IDS.wishlist,
     });
     setDuplicateJob(null);
     setSaveError(null);
-  }, [columns, createColumnId, form, isCreateOpen]);
+  }, [createColumnId, defaultColumnId, form, isCreateOpen]);
 
   async function saveJob(values: JobFormValues) {
     const jobInput = toJobInput(values);
@@ -135,6 +139,7 @@ export function AddJobDialog({
             </p>
           ) : null}
           <JobFormFields
+            boards={boards}
             columns={columns}
             companies={companies}
             form={form}

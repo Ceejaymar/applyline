@@ -1,7 +1,9 @@
 import {
+  DEFAULT_BOARD_ID,
   DEFAULT_COLUMN_IDS,
   activitySchema,
   createJobSchema,
+  isColumnStage,
   jobSchema,
   updateJobSchema,
   type ArchivedReason,
@@ -64,10 +66,10 @@ export async function createJob(input: CreateJobInput, options: CreateJobOptions
     columnId,
     appliedAt:
       parsedInput.appliedAt ??
-      (columnId === DEFAULT_COLUMN_IDS.applied ? timestamp : undefined),
+      (isColumnStage(columnId, "applied") ? timestamp : undefined),
     rejectedAt:
       parsedInput.rejectedAt ??
-      (columnId === DEFAULT_COLUMN_IDS.rejected ? timestamp : undefined),
+      (isColumnStage(columnId, "rejected") ? timestamp : undefined),
     lastStatusChangedAt: timestamp,
     position: nextPosition,
     createdAt: timestamp,
@@ -233,10 +235,19 @@ export async function archiveJob(id: string, archivedReason?: ArchivedReason) {
     throw new Error("Job was not found.");
   }
 
+  const boardId = (await db.columns.get(job.columnId))?.boardId ?? DEFAULT_BOARD_ID;
+  const archivedColumn = (
+    await db.columns.where("boardId").equals(boardId).toArray()
+  ).find((column) => isColumnStage(column.id, "archived"));
+
+  if (!archivedColumn) {
+    throw new Error("This board has no Archived column.");
+  }
+
   const timestamp = nowIso();
   const archivedJobs = await db.jobs
     .where("columnId")
-    .equals(DEFAULT_COLUMN_IDS.archived)
+    .equals(archivedColumn.id)
     .toArray();
   const nextPosition =
     archivedJobs.length === 0
@@ -246,7 +257,7 @@ export async function archiveJob(id: string, archivedReason?: ArchivedReason) {
   await db.transaction("rw", db.jobs, db.activities, async () => {
     await db.jobs.update(id, {
       ...(archivedReason ? { archivedReason } : {}),
-      columnId: DEFAULT_COLUMN_IDS.archived,
+      columnId: archivedColumn.id,
       position: nextPosition,
       updatedAt: timestamp,
       lastStatusChangedAt: timestamp,
@@ -258,7 +269,7 @@ export async function archiveJob(id: string, archivedReason?: ArchivedReason) {
         type: "archived",
         message: `Archived ${job.title}.`,
         fromColumnId: job.columnId,
-        toColumnId: DEFAULT_COLUMN_IDS.archived,
+        toColumnId: archivedColumn.id,
         createdAt: timestamp,
       }),
     );

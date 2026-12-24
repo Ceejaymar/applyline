@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Plus, Search, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ import { Select } from "@/components/ui/select";
 import type { Source } from "@/lib/schemas";
 
 type BoardToolbarProps = {
+  boardSwitcher: ReactNode;
   computedFilter: string;
   jobCount: number;
   onComputedFilterChange: (value: string) => void;
@@ -23,6 +25,7 @@ type BoardToolbarProps = {
 };
 
 export function BoardToolbar({
+  boardSwitcher,
   computedFilter,
   jobCount,
   onComputedFilterChange,
@@ -41,8 +44,8 @@ export function BoardToolbar({
   return (
     <div className="grid gap-4">
       <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-normal">Board</h1>
+        <div className="min-w-0 lg:shrink-0">
+          <h1 className="text-2xl font-semibold tracking-normal">{boardSwitcher}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {jobCount === 1 ? "1 application in motion" : `${jobCount} applications in motion`}
           </p>

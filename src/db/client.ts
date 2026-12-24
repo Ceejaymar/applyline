@@ -1,12 +1,15 @@
 import Dexie, { type Table } from "dexie";
 
 import {
+  DEFAULT_BOARD_ID,
   DEFAULT_COLUMN_IDS,
   companySchema,
+  defaultBoard,
   defaultColumns,
   defaultSources,
   jobSchema,
   type Activity,
+  type Board,
   type Column,
   type Company,
   type Contact,
@@ -66,6 +69,7 @@ function sortJobsForPersistence(a: Job, b: Job) {
 
 export class ApplylineDatabase extends Dexie {
   activities!: Table<Activity, string>;
+  boards!: Table<Board, string>;
   columns!: Table<Column, string>;
   companies!: Table<Company, string>;
   contacts!: Table<Contact, string>;
@@ -187,6 +191,22 @@ export class ApplylineDatabase extends Dexie {
         "id, companyId, columnId, sourceId, createdAt, updatedAt, appliedAt, rejectedAt, lastStatusChangedAt, archivedReason, position, *tags",
       sources: "id, name, isDefault, updatedAt",
     });
+
+    // Adds boards. Existing columns, and the jobs in them, become the first board.
+    this.version(5)
+      .stores({
+        boards: "id, order, updatedAt",
+        columns: "id, boardId, order, isDefault, updatedAt",
+      })
+      .upgrade(async (transaction) => {
+        await transaction.table("boards").put(defaultBoard);
+        await transaction
+          .table("columns")
+          .toCollection()
+          .modify((column: Column) => {
+            column.boardId ??= DEFAULT_BOARD_ID;
+          });
+      });
   }
 }
 

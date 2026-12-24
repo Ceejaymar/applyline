@@ -1,7 +1,8 @@
 import {
-  DEFAULT_COLUMN_IDS,
+  DEFAULT_BOARD_ID,
   activitySchema,
   columnSchema,
+  isColumnStage,
   type Job,
 } from "@/lib/schemas";
 
@@ -10,6 +11,7 @@ import { createId, normalizeName, nowIso, sortJobsForPersistence } from "../util
 import { initializeDatabase } from "../seed";
 
 type ColumnInput = {
+  boardId?: string;
   color?: string;
   icon?: string;
   name: string;
@@ -27,13 +29,15 @@ export async function createColumn(input: string | ColumnInput) {
 
   const db = getDatabase();
   const timestamp = nowIso();
-  const columns = await db.columns.toArray();
+  const boardId = columnInput.boardId ?? DEFAULT_BOARD_ID;
+  const columns = await db.columns.where("boardId").equals(boardId).toArray();
   const nextOrder =
     columns.length === 0
       ? 1
       : Math.max(...columns.map((column) => column.order)) + 1;
   const column = columnSchema.parse({
     id: createId("column"),
+    boardId,
     name: normalizedName,
     order: nextOrder,
     icon: columnInput.icon || "list-plus",
@@ -68,7 +72,13 @@ export async function renameColumn(id: string, name: string) {
 
 export async function reorderColumn(id: string, direction: "left" | "right") {
   const db = getDatabase();
-  const columns = (await db.columns.toArray()).sort((a, b) => a.order - b.order);
+  const column = await db.columns.get(id);
+
+  if (!column) {
+    return;
+  }
+
+  const columns = await db.columns.where("boardId").equals(column.boardId).sortBy("order");
   const currentIndex = columns.findIndex((column) => column.id === id);
   const nextIndex = direction === "left" ? currentIndex - 1 : currentIndex + 1;
 
@@ -142,19 +152,19 @@ export async function deleteColumn(id: string, migrateToColumnId?: string) {
             updatedAt: timestamp,
           };
 
-          if (isSourceJob && migrateToColumnId === DEFAULT_COLUMN_IDS.applied && !job.appliedAt) {
+          if (isSourceJob && isColumnStage(migrateToColumnId, "applied") && !job.appliedAt) {
             updates.appliedAt = timestamp;
           }
 
           if (
             isSourceJob &&
-            migrateToColumnId === DEFAULT_COLUMN_IDS.rejected &&
+            isColumnStage(migrateToColumnId, "rejected") &&
             !job.rejectedAt
           ) {
             updates.rejectedAt = timestamp;
           }
 
-          if (isSourceJob && migrateToColumnId === DEFAULT_COLUMN_IDS.archived) {
+          if (isSourceJob && isColumnStage(migrateToColumnId, "archived")) {
             updates.archivedReason = job.archivedReason ?? "other";
           }
 

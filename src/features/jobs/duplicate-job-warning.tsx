@@ -24,6 +24,7 @@ export function DuplicateJobWarning({
           <p className="font-medium">Possible duplicate job</p>
           <p className="mt-1 text-muted-foreground">
             {duplicateJob.companyName} · {duplicateJob.title} · {duplicateJob.columnName}
+            {duplicateJob.boardName ? ` · ${duplicateJob.boardName}` : null}
           </p>
         </div>
       </div>

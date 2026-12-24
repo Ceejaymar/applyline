@@ -169,6 +169,7 @@ function EmptyContacts({ onCreate }: { onCreate: () => void }) {
 export function ContactsPage() {
   const {
     activities,
+    boards,
     columns,
     companies,
     contacts,
@@ -333,6 +334,7 @@ export function ContactsPage() {
       />
       <JobDrawer
         activities={activities}
+        boards={boards}
         columns={columns}
         companies={companies}
         contacts={contacts}
