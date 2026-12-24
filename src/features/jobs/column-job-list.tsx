@@ -8,6 +8,7 @@ import { JobCard } from "@/features/jobs/job-card";
 import type { JobMenuMove } from "@/features/jobs/job-move-menu";
 import type { Column } from "@/lib/schemas";
 import type { BoardJob } from "@/lib/use-jobs";
+import { cn } from "@/lib/utils";
 import { useBoardDragStore } from "@/store/board-drag-store";
 
 // Only a first guess: every mounted card reports its real height.
@@ -18,9 +19,11 @@ type ColumnJobListProps = {
   column: Column;
   columns: Column[];
   isManualOrder: boolean;
+  isSelecting: boolean;
   jobs: BoardJob[];
   now: Date;
   onMove: (jobId: string, move: JobMenuMove) => void;
+  onToggleSelect: (jobId: string, isRange: boolean) => void;
 };
 
 export function ColumnJobList({
@@ -28,19 +31,21 @@ export function ColumnJobList({
   column,
   columns,
   isManualOrder,
+  isSelecting,
   jobs,
   now,
   onMove,
+  onToggleSelect,
 }: ColumnJobListProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const draggingJobId = useBoardDragStore((state) => state.draggingJobId);
-  const landedJob = useBoardDragStore((state) => state.landedJob);
+  const landedJobs = useBoardDragStore((state) => state.landedJobs);
   const isEndOfColumnTarget = useBoardDragStore(
     (state) => state.dropTarget?.columnId === column.id && state.dropTarget.anchorJobId === null,
   );
   const draggingIndex = draggingJobId ? jobs.findIndex((job) => job.id === draggingJobId) : -1;
-  const landedIndex = landedJob ? jobs.findIndex((job) => job.id === landedJob.jobId) : -1;
-  const scrolledToLandedJobRef = useRef<typeof landedJob>(null);
+  const landedIndex = landedJobs ? jobs.findIndex((job) => job.id === landedJobs.jobIds[0]) : -1;
+  const scrolledToLandedJobsRef = useRef<typeof landedJobs>(null);
 
   const virtualizer = useVirtualizer({
     count: jobs.length,
@@ -75,17 +80,21 @@ export function ColumnJobList({
 
   // Date-sorted columns choose where a card lands, so bring it into view.
   useEffect(() => {
-    if (landedIndex < 0 || scrolledToLandedJobRef.current === landedJob) {
+    if (landedIndex < 0 || scrolledToLandedJobsRef.current === landedJobs) {
       return;
     }
 
-    scrolledToLandedJobRef.current = landedJob;
+    scrolledToLandedJobsRef.current = landedJobs;
     virtualizer.scrollToIndex(landedIndex, { align: "auto" });
-  }, [landedIndex, landedJob, virtualizer]);
+  }, [landedIndex, landedJobs, virtualizer]);
 
   return (
     <div
-      className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-2.5 [scrollbar-width:thin]"
+      className={cn(
+        "min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-2.5 [scrollbar-width:thin]",
+        // Room to scroll the last card out from behind the selection bar.
+        isSelecting && "pb-20",
+      )}
       ref={scrollRef}
     >
       {jobs.length === 0 ? (
@@ -120,9 +129,11 @@ export function ColumnJobList({
                 isFirst={index === 0}
                 isLast={index === jobs.length - 1}
                 isManualOrder={isManualOrder}
+                isSelecting={isSelecting}
                 job={jobs[index]}
                 now={now}
                 onMove={onMove}
+                onToggleSelect={onToggleSelect}
               />
             </div>
           ))}

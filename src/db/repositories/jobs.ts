@@ -6,7 +6,6 @@ import {
   isColumnStage,
   jobSchema,
   updateJobSchema,
-  type ArchivedReason,
   type Company,
   type CreateJobInput,
   type UpdateJobInput,
@@ -160,14 +159,18 @@ export async function updateJob(id: string, input: UpdateJobInput) {
 }
 
 type MoveJobOptions = {
-  archivedReason?: ArchivedReason;
   targetIndex?: number;
   /** Lets the board show the move with the same timestamp that gets saved. */
   timestamp?: string;
 };
 
-export async function moveJobToColumn(
-  id: string,
+export async function moveJobToColumn(id: string, columnId: string, options?: MoveJobOptions) {
+  await moveJobsToColumn([id], columnId, options);
+}
+
+/** Moves the jobs together: either all of them move, or none do. */
+export async function moveJobsToColumn(
+  ids: string[],
   columnId: string,
   options: MoveJobOptions = {},
 ) {
@@ -177,12 +180,13 @@ export async function moveJobToColumn(
   // Reading inside the transaction keeps quick back-to-back moves from planning
   // against stale positions.
   await db.transaction("rw", db.jobs, db.columns, db.activities, async () => {
-    const [job, targetColumn] = await Promise.all([
-      db.jobs.get(id),
+    const [savedJobs, targetColumn] = await Promise.all([
+      db.jobs.bulkGet(ids),
       db.columns.get(columnId),
     ]);
+    const jobs = savedJobs.filter((job) => job !== undefined);
 
-    if (!job) {
+    if (jobs.length < ids.length) {
       throw new Error("Job was not found.");
     }
 
@@ -191,9 +195,8 @@ export async function moveJobToColumn(
     }
 
     const plan = planJobMove({
-      archivedReason: options.archivedReason,
       columnId,
-      job,
+      jobs,
       targetColumnJobs: await db.jobs.where("columnId").equals(columnId).toArray(),
       targetIndex: options.targetIndex,
       timestamp,
@@ -203,31 +206,30 @@ export async function moveJobToColumn(
       return;
     }
 
-    if (plan.repositions.length > 0) {
-      await db.jobs.bulkUpdate(
-        plan.repositions.map(({ id: key, position }) => ({ key, changes: { position } })),
-      );
-    }
-
-    await db.jobs.update(id, plan.jobUpdates);
-    await db.activities.add(
-      activitySchema.parse({
-        id: createId("activity"),
-        jobId: id,
-        type: "moved",
-        message:
-          job.columnId !== columnId
-            ? `Moved ${job.title} to ${targetColumn.name}.`
-            : `Reordered ${job.title} in ${targetColumn.name}.`,
-        fromColumnId: job.columnId,
-        toColumnId: columnId,
-        createdAt: timestamp,
-      }),
+    await db.jobs.bulkUpdate([
+      ...plan.repositions.map(({ id, position }) => ({ key: id, changes: { position } })),
+      ...plan.jobUpdates.map(({ changes, id }) => ({ key: id, changes })),
+    ]);
+    await db.activities.bulkAdd(
+      jobs.map((job) =>
+        activitySchema.parse({
+          id: createId("activity"),
+          jobId: job.id,
+          type: "moved",
+          message:
+            job.columnId !== columnId
+              ? `Moved ${job.title} to ${targetColumn.name}.`
+              : `Reordered ${job.title} in ${targetColumn.name}.`,
+          fromColumnId: job.columnId,
+          toColumnId: columnId,
+          createdAt: timestamp,
+        }),
+      ),
     );
   });
 }
 
-export async function archiveJob(id: string, archivedReason?: ArchivedReason) {
+export async function archiveJob(id: string) {
   const db = getDatabase();
   const job = await db.jobs.get(id);
 
@@ -256,7 +258,6 @@ export async function archiveJob(id: string, archivedReason?: ArchivedReason) {
 
   await db.transaction("rw", db.jobs, db.activities, async () => {
     await db.jobs.update(id, {
-      ...(archivedReason ? { archivedReason } : {}),
       columnId: archivedColumn.id,
       position: nextPosition,
       updatedAt: timestamp,
@@ -277,11 +278,15 @@ export async function archiveJob(id: string, archivedReason?: ArchivedReason) {
 }
 
 export async function deleteJobPermanently(id: string) {
+  await deleteJobsPermanently([id]);
+}
+
+export async function deleteJobsPermanently(ids: string[]) {
   const db = getDatabase();
 
   await db.transaction("rw", db.jobs, db.jobContacts, db.activities, async () => {
-    await db.jobs.delete(id);
-    await db.jobContacts.where("jobId").equals(id).delete();
-    await db.activities.where("jobId").equals(id).delete();
+    await db.jobs.bulkDelete(ids);
+    await db.jobContacts.where("jobId").anyOf(ids).delete();
+    await db.activities.where("jobId").anyOf(ids).delete();
   });
 }

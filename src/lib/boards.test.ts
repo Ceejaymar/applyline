@@ -142,11 +142,8 @@ describe("column stages on additional boards", () => {
     await moveJobToColumn(id, columnId("applied"));
     expect((await getDatabase().jobs.get(id))?.appliedAt).toBeDefined();
 
-    await archiveJob(id, "expired");
-    expect(await getDatabase().jobs.get(id)).toMatchObject({
-      archivedReason: "expired",
-      columnId: columnId("archived"),
-    });
+    await archiveJob(id);
+    expect((await getDatabase().jobs.get(id))?.columnId).toBe(columnId("archived"));
   });
 
   it("does not count moving to the same stage on another board as a status change", async () => {

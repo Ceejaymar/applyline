@@ -30,18 +30,27 @@ function getDropColumnId(data: DragData) {
   return data.type === "column" && typeof data.columnId === "string" ? data.columnId : null;
 }
 
+/** Jobs already in a column only move within it when it can be reordered. */
+export function getMovableJobs<T extends Pick<Job, "columnId">>(
+  jobs: T[],
+  columnId: string,
+  canReorder: boolean,
+) {
+  return canReorder ? jobs : jobs.filter((job) => job.columnId !== columnId);
+}
+
 /**
  * Turns the elements under the pointer into a drop target, or null when dropping
  * there would do nothing. Only manually ordered columns have a specific spot:
  * date-sorted columns decide the order themselves.
  */
 export function resolveDropTarget({
-  activeJob,
+  activeJobs,
   dropTargets,
   getSort,
   hasActiveFilters,
 }: {
-  activeJob: Pick<Job, "columnId" | "id">;
+  activeJobs: Array<Pick<Job, "columnId" | "id">>;
   dropTargets: Array<Pick<DropTargetRecord, "data">>;
   getSort: (columnId: string) => JobSortMode;
   hasActiveFilters: boolean;
@@ -53,8 +62,9 @@ export function resolveDropTarget({
   }
 
   const isManual = getSort(columnId) === "manual";
+  const movableJobs = getMovableJobs(activeJobs, columnId, isManual && !hasActiveFilters);
 
-  if (columnId === activeJob.columnId && (!isManual || hasActiveFilters)) {
+  if (movableJobs.length === 0) {
     return null;
   }
 
@@ -66,7 +76,7 @@ export function resolveDropTarget({
 
   const anchorJobId = getDraggedJobId(jobData);
 
-  if (anchorJobId === activeJob.id) {
+  if (movableJobs.some(({ id }) => id === anchorJobId)) {
     return null;
   }
 
@@ -82,16 +92,16 @@ export function resolveDropTarget({
  * Undefined means the end of the column.
  */
 export function getDropTargetIndex({
-  activeJobId,
+  activeJobIds,
   dropTarget,
   jobs,
 }: {
-  activeJobId: string;
+  activeJobIds: string[];
   dropTarget: DropTarget;
   jobs: Job[];
 }) {
   const anchorIndex = jobs
-    .filter((job) => job.columnId === dropTarget.columnId && job.id !== activeJobId)
+    .filter((job) => job.columnId === dropTarget.columnId && !activeJobIds.includes(job.id))
     .toSorted(sortJobsForPersistence)
     .findIndex((job) => job.id === dropTarget.anchorJobId);
 

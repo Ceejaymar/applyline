@@ -20,7 +20,9 @@ export {
   createJob,
   updateJob,
   moveJobToColumn,
+  moveJobsToColumn,
   archiveJob,
   deleteJobPermanently,
+  deleteJobsPermanently,
 } from "./repositories/jobs";
 export { createSource, findOrCreateSourceByName } from "./repositories/sources";

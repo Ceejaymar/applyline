@@ -11,8 +11,9 @@ const jobs = [
   { columnId: "b", id: "neighbor", position: 1000, updatedAt: before },
 ] as Job[];
 const move: OptimisticMove = {
-  jobId: "moved",
-  jobUpdates: { columnId: "b", position: 1000, updatedAt: moveTime },
+  jobUpdates: [
+    { changes: { columnId: "b", position: 1000, updatedAt: moveTime }, id: "moved" },
+  ],
   repositions: [{ id: "neighbor", position: 2000 }],
   timestamp: moveTime,
 };

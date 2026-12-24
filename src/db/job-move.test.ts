@@ -23,19 +23,21 @@ function makeJob(id: string, columnId: string, position?: number, overrides: Par
 }
 
 /** Applies a plan and returns the target column's resulting order. */
-function move(job: Job, others: Job[], targetIndex?: number) {
+function move(moved: Job | Job[], others: Job[], targetIndex?: number) {
+  const jobs = [moved].flat();
   const columnId = others[0].columnId;
   const plan = planJobMove({
     columnId,
-    job,
-    targetColumnJobs: job.columnId === columnId ? [...others, job] : others,
+    jobs,
+    targetColumnJobs: [...others, ...jobs.filter((job) => job.columnId === columnId)],
     targetIndex,
     timestamp,
   });
   const positions = new Map(others.map((other) => [other.id, other.position]));
 
   plan?.repositions.forEach(({ id, position }) => positions.set(id, position));
-  positions.set(job.id, plan ? plan.jobUpdates.position : job.position);
+  jobs.forEach((job) => positions.set(job.id, job.position));
+  plan?.jobUpdates.forEach(({ changes, id }) => positions.set(id, changes.position));
 
   return {
     order: [...positions].sort((a, b) => a[1]! - b[1]!).map(([id]) => id),
@@ -94,6 +96,66 @@ describe("planJobMove", () => {
       [makeJob("a", applied, 1000)],
     );
 
-    expect(plan?.jobUpdates).toHaveProperty("archivedReason", undefined);
+    expect(plan?.jobUpdates[0].changes).toHaveProperty("archivedReason", undefined);
+  });
+
+  describe("with several jobs", () => {
+    const group = [makeJob("x", wishlist), makeJob("y", archived), makeJob("z", wishlist)];
+
+    it.each([
+      [0, ["x", "y", "z", "a", "b"]],
+      [1, ["a", "x", "y", "z", "b"]],
+      [undefined, ["a", "b", "x", "y", "z"]],
+    ])("keeps them together and in order at index %s", (targetIndex, expected) => {
+      const { order, plan } = move(
+        group,
+        [makeJob("a", applied, 1000), makeJob("b", applied, 2000)],
+        targetIndex,
+      );
+
+      expect(order).toEqual(expected);
+      expect(plan?.repositions).toEqual([]);
+    });
+
+    it("renumbers the column when they do not all fit", () => {
+      const { order } = move(
+        group,
+        [makeJob("a", applied, 1), makeJob("b", applied, 1 + 2 * Number.EPSILON)],
+        1,
+      );
+
+      expect(order).toEqual(["a", "x", "y", "z", "b"]);
+    });
+
+    it.each([
+      ["after", 2 ** 63 - 2048, undefined, ["a", "x", "y", "z"]],
+      ["before", -(2 ** 64), 0, ["x", "y", "z", "a"]],
+    ])("renumbers %s a position too large to step from", (_side, position, targetIndex, expected) => {
+      const { order, plan } = move(group, [makeJob("a", applied, position)], targetIndex);
+
+      expect(order).toEqual(expected);
+      expect(new Set(plan?.jobUpdates.map(({ changes }) => changes.position)).size).toBe(3);
+      expect(plan?.repositions).toHaveLength(1);
+    });
+
+    it("gathers jobs that are already in the column", () => {
+      const { order } = move(
+        [makeJob("x", applied, 1000), makeJob("y", applied, 4000)],
+        [makeJob("a", applied, 2000), makeJob("b", applied, 3000)],
+        1,
+      );
+
+      expect(order).toEqual(["a", "x", "y", "b"]);
+    });
+
+    it("returns null when they are already in that spot", () => {
+      const { plan } = move(
+        [makeJob("x", applied, 2000), makeJob("y", applied, 3000)],
+        [makeJob("a", applied, 1000), makeJob("b", applied, 4000)],
+        1,
+      );
+
+      expect(plan).toBeNull();
+    });
   });
 });

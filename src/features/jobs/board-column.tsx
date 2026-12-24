@@ -22,10 +22,13 @@ type BoardColumnProps = {
   column: Column;
   columns: Column[];
   hasActiveFilters: boolean;
+  isSelecting: boolean;
   jobs: BoardJob[];
   now: Date;
   onMove: (jobId: string, move: JobMenuMove) => void;
+  onSelectColumn: (columnId: string) => void;
   onSortChange: (columnId: string, sort: JobSortMode) => void;
+  onToggleSelect: (jobId: string, isRange: boolean) => void;
   sort: JobSortMode;
 };
 
@@ -33,10 +36,13 @@ export const BoardColumn = memo(function BoardColumn({
   column,
   columns,
   hasActiveFilters,
+  isSelecting,
   jobs,
   now,
   onMove,
+  onSelectColumn,
   onSortChange,
+  onToggleSelect,
   sort,
 }: BoardColumnProps) {
   const openCreate = useApplylineUiStore((state) => state.openCreate);
@@ -66,7 +72,7 @@ export const BoardColumn = memo(function BoardColumn({
     >
       <header className="flex min-w-0 shrink-0 items-center gap-2 border-b bg-background/38 p-3">
         <BoardIconTile
-          className="size-7 [&_svg]:size-3.5"
+          className="size-7 [&_svg]:size-[18px]"
           color={column.color}
           icon={column.icon}
         />
@@ -89,16 +95,23 @@ export const BoardColumn = memo(function BoardColumn({
           onSortChange={(nextSort) => onSortChange(column.id, nextSort)}
           sort={sort}
         />
-        <ColumnMenu column={column} columns={columns} jobCount={jobs.length} />
+        <ColumnMenu
+          column={column}
+          columns={columns}
+          jobCount={jobs.length}
+          onSelectAll={() => onSelectColumn(column.id)}
+        />
       </header>
       <ColumnJobList
         canReorder={isManualOrder && !hasActiveFilters}
         column={column}
         columns={columns}
         isManualOrder={isManualOrder}
+        isSelecting={isSelecting}
         jobs={jobs}
         now={now}
         onMove={onMove}
+        onToggleSelect={onToggleSelect}
       />
     </section>
   );

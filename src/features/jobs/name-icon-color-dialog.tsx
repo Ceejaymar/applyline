@@ -97,7 +97,7 @@ function NameIconColorForm({
     <div className="grid gap-5">
       <div className="flex items-center gap-3 rounded-md border bg-background/55 p-3">
         <BoardIconTile
-          className="size-10 [&_svg]:size-5"
+          className="size-10 [&_svg]:size-6"
           color={values.color}
           icon={values.icon}
         />

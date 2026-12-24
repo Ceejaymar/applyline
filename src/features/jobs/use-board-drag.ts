@@ -10,6 +10,7 @@ import type { DropTargetRecord } from "@atlaskit/pragmatic-drag-and-drop/types";
 import {
   getDraggedJobId,
   getDropTargetIndex,
+  getMovableJobs,
   resolveDropTarget,
 } from "@/features/jobs/board-drag";
 import type { JobSortMode } from "@/features/jobs/job-helpers";
@@ -23,27 +24,46 @@ type BoardDragOptions = {
   hasActiveFilters: boolean;
   jobs: BoardJob[];
   onMove: (move: JobMove) => void;
+  selectedJobs: BoardJob[];
 };
 
-/** Follows card drags, publishing the drop target as it changes and moving the job on drop. */
-export function useBoardDrag({ getSort, hasActiveFilters, jobs, onMove }: BoardDragOptions) {
+/**
+ * Follows card drags, publishing the drop target as it changes and moving the job on
+ * drop. Dragging a selected card moves the whole selection.
+ */
+export function useBoardDrag({
+  getSort,
+  hasActiveFilters,
+  jobs,
+  onMove,
+  selectedJobs,
+}: BoardDragOptions) {
   // Stable, so the monitor below never has to unsubscribe in the middle of a drag.
+  const getDraggedJobs = useStableCallback((jobId: string) =>
+    selectedJobs.some(({ id }) => id === jobId)
+      ? selectedJobs
+      : jobs.filter(({ id }) => id === jobId),
+  );
   const getDropTarget = useStableCallback((jobId: string, dropTargets: DropTargetRecord[]) => {
-    const activeJob = jobs.find(({ id }) => id === jobId);
+    const activeJobs = getDraggedJobs(jobId);
 
-    return activeJob
-      ? resolveDropTarget({ activeJob, dropTargets, getSort, hasActiveFilters })
-      : null;
+    return resolveDropTarget({ activeJobs, dropTargets, getSort, hasActiveFilters });
   });
   const dropJob = useStableCallback((jobId: string, dropTargets: DropTargetRecord[]) => {
     const dropTarget = getDropTarget(jobId, dropTargets);
 
     if (dropTarget) {
+      const { columnId } = dropTarget;
+      const canReorder = getSort(columnId) === "manual" && !hasActiveFilters;
+      const jobIds = getMovableJobs(getDraggedJobs(jobId), columnId, canReorder).map(
+        ({ id }) => id,
+      );
+
       onMove({
-        jobId,
+        jobIds,
         shouldFocus: false,
-        targetColumnId: dropTarget.columnId,
-        targetIndex: getDropTargetIndex({ activeJobId: jobId, dropTarget, jobs }),
+        targetColumnId: columnId,
+        targetIndex: getDropTargetIndex({ activeJobIds: jobIds, dropTarget, jobs }),
       });
     }
   });
@@ -57,7 +77,23 @@ export function useBoardDrag({ getSort, hasActiveFilters, jobs, onMove }: BoardD
       setDropTarget(getDropTarget(getDraggedJobId(source.data)!, location.current.dropTargets));
     const stopMonitoring = monitorForElements({
       canMonitor: ({ source }) => getDraggedJobId(source.data) !== null,
-      onDragStart: ({ source }) => startDrag(getDraggedJobId(source.data)!),
+      // The browser snapshots the card for the drag image right after this.
+      onGenerateDragPreview: ({ source }) => {
+        const { length } = getDraggedJobs(getDraggedJobId(source.data)!);
+
+        if (length > 1) {
+          source.element.setAttribute("data-drag-count", `${length} jobs`);
+        }
+      },
+      onDragStart: ({ source }) => {
+        const jobId = getDraggedJobId(source.data)!;
+
+        source.element.removeAttribute("data-drag-count");
+        startDrag(
+          jobId,
+          getDraggedJobs(jobId).map(({ id }) => id),
+        );
+      },
       // Moving between cards fires only onDropTargetChange; moving within one card,
       // which can change the nearest edge, fires only onDrag.
       onDrag: updateDropTarget,
@@ -72,5 +108,5 @@ export function useBoardDrag({ getSort, hasActiveFilters, jobs, onMove }: BoardD
       stopMonitoring();
       endDrag();
     };
-  }, [dropJob, getDropTarget]);
+  }, [dropJob, getDraggedJobs, getDropTarget]);
 }

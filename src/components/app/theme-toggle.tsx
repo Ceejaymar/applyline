@@ -20,7 +20,7 @@ export function ThemeToggle() {
   return (
     <Button
       aria-label={label}
-      className="shrink-0"
+      className="shrink-0 [&_svg]:size-5 [&_svg]:fill-current [&_svg]:[fill-opacity:0.25]"
       onClick={() => setTheme(nextTheme)}
       size="icon"
       title={label}

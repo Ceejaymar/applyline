@@ -1,11 +1,13 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { DEFAULT_COLUMN_IDS, defaultColumns, defaultSources } from "@/lib/schemas";
+import { DEFAULT_COLUMN_IDS, defaultColumns, defaultSources, type Job } from "@/lib/schemas";
 import {
   _resetDatabaseSingletonForTesting,
   createJob,
+  deleteJobsPermanently,
   getDatabase,
+  moveJobsToColumn,
   moveJobToColumn,
 } from "@/db";
 
@@ -209,6 +211,75 @@ describe("moveJobToColumn", () => {
     await expect(
       moveJobToColumn("nonexistent_job", DEFAULT_COLUMN_IDS.applied),
     ).rejects.toThrow("Job was not found");
+  });
+});
+
+describe("moveJobsToColumn", () => {
+  const jobs = [
+    makeJob({ id: "job_a", title: "A" }),
+    makeJob({
+      id: "job_b",
+      title: "B",
+      columnId: DEFAULT_COLUMN_IDS.archived,
+      archivedReason: "expired",
+    }),
+  ];
+
+  it("moves every job, in order, and logs each move", async () => {
+    const db = getDatabase();
+    await db.jobs.bulkAdd([
+      ...jobs,
+      makeJob({ id: "job_other", columnId: DEFAULT_COLUMN_IDS.applied, position: 1000 }),
+    ] as Job[]);
+
+    await moveJobsToColumn(["job_b", "job_a"], DEFAULT_COLUMN_IDS.applied);
+
+    const applied = await db.jobs.where("columnId").equals(DEFAULT_COLUMN_IDS.applied).sortBy("position");
+    expect(applied.map(({ id }) => id)).toEqual(["job_other", "job_b", "job_a"]);
+    expect(applied[1].appliedAt).toBeDefined();
+    expect(applied[1].archivedReason).toBeUndefined();
+    expect((await db.activities.toArray()).map(({ message }) => message).sort()).toEqual([
+      "Moved A to Applied.",
+      "Moved B to Applied.",
+    ]);
+  });
+
+  it("moves nothing when one of the jobs is gone", async () => {
+    const db = getDatabase();
+    await db.jobs.bulkAdd(jobs as Job[]);
+
+    await expect(
+      moveJobsToColumn(["job_a", "missing"], DEFAULT_COLUMN_IDS.applied),
+    ).rejects.toThrow("Job was not found.");
+    expect((await db.jobs.get("job_a"))?.columnId).toBe(DEFAULT_COLUMN_IDS.wishlist);
+  });
+});
+
+describe("deleteJobsPermanently", () => {
+  it("deletes only the given jobs, with their activity and contact links", async () => {
+    const db = getDatabase();
+    const createdAt = new Date().toISOString();
+    const ids = ["job_a", "job_b", "job_c"];
+    await db.jobs.bulkAdd(ids.map((id) => makeJob({ id })) as Job[]);
+    await db.activities.bulkAdd(
+      ids.map((jobId) => ({ createdAt, id: `activity_${jobId}`, jobId, message: "x", type: "created" as const })),
+    );
+    await db.jobContacts.bulkAdd(
+      ids.map((jobId) => ({
+        contactId: "contact_1",
+        createdAt,
+        id: `link_${jobId}`,
+        jobId,
+        relationshipType: "other" as const,
+        updatedAt: createdAt,
+      })),
+    );
+
+    await deleteJobsPermanently(["job_a", "job_c"]);
+
+    expect((await db.jobs.toArray()).map(({ id }) => id)).toEqual(["job_b"]);
+    expect((await db.activities.toArray()).map(({ jobId }) => jobId)).toEqual(["job_b"]);
+    expect((await db.jobContacts.toArray()).map(({ jobId }) => jobId)).toEqual(["job_b"]);
   });
 });
 

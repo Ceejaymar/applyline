@@ -27,6 +27,26 @@ type JobMoveMenuProps = {
   onMove: (move: JobMenuMove) => void;
 };
 
+export function MoveToColumnItems({
+  columns,
+  onSelect,
+}: {
+  columns: Column[];
+  onSelect: (columnId: string) => void;
+}) {
+  return (
+    <>
+      <DropdownMenuLabel className="text-xs text-muted-foreground">Move to</DropdownMenuLabel>
+      {columns.map((column) => (
+        <DropdownMenuItem key={column.id} onSelect={() => onSelect(column.id)}>
+          <BoardIcon name={column.icon} />
+          <span className="min-w-0 truncate">{column.name}</span>
+        </DropdownMenuItem>
+      ))}
+    </>
+  );
+}
+
 export function JobMoveMenu({
   canReorder,
   columnId,
@@ -66,18 +86,10 @@ export function JobMoveMenu({
             <DropdownMenuSeparator />
           </>
         ) : null}
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Move to</DropdownMenuLabel>
-        {columns
-          .filter((column) => column.id !== columnId)
-          .map((column) => (
-            <DropdownMenuItem
-              key={column.id}
-              onSelect={() => onMove({ columnId: column.id, type: "column" })}
-            >
-              <BoardIcon name={column.icon} />
-              <span className="min-w-0 truncate">{column.name}</span>
-            </DropdownMenuItem>
-          ))}
+        <MoveToColumnItems
+          columns={columns.filter((column) => column.id !== columnId)}
+          onSelect={(targetColumnId) => onMove({ columnId: targetColumnId, type: "column" })}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   );

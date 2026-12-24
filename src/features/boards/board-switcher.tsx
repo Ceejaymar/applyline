@@ -23,7 +23,7 @@ import { useApplylineUiStore } from "@/store/applyline-ui-store";
 function BoardTile({ board, size = "large" }: { board: Board; size?: "large" | "small" }) {
   return (
     <BoardIconTile
-      className={size === "large" ? "size-9 [&_svg]:size-4" : "size-6 [&_svg]:size-3.5"}
+      className={size === "large" ? "size-9 [&_svg]:size-[22px]" : "size-6 [&_svg]:size-4"}
       color={board.color ?? "blue"}
       icon={board.icon}
     />

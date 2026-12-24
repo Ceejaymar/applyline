@@ -91,6 +91,84 @@ describe("JobCardSurface", () => {
   });
 });
 
+describe("selecting job cards", () => {
+  function renderCard(isSelecting: boolean) {
+    const onOpen = vi.fn();
+    const onToggleSelect = vi.fn();
+    const job = makeJob({ title: "Engineer" });
+
+    render(
+      <JobCardSurface
+        isSelecting={isSelecting}
+        job={job}
+        onDelete={vi.fn()}
+        onOpen={onOpen}
+        onToggleSelect={onToggleSelect}
+      />,
+    );
+
+    return { onOpen, onToggleSelect };
+  }
+
+  it("selects from the checkbox without opening the job", async () => {
+    const user = userEvent.setup();
+    const { onOpen, onToggleSelect } = renderCard(false);
+
+    await user.click(screen.getByRole("checkbox", { name: "Select Engineer" }));
+    await user.keyboard("{Shift>}");
+    await user.click(screen.getByRole("checkbox", { name: "Select Engineer" }));
+
+    expect(onToggleSelect.mock.calls).toEqual([[false], [true]]);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("selects from the whole card, and hides its buttons, while selecting", async () => {
+    const user = userEvent.setup();
+    const { onOpen, onToggleSelect } = renderCard(true);
+
+    expect(screen.queryByRole("button", { name: "Delete Engineer" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("heading", { name: "Engineer" }));
+    expect(onToggleSelect).toHaveBeenCalledWith(false);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("drops an unanswered delete question once selecting starts", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const getCard = (isSelecting: boolean) => (
+      <JobCardSurface
+        isSelecting={isSelecting}
+        job={makeJob({ title: "Engineer" })}
+        onDelete={vi.fn()}
+        onOpen={onOpen}
+        onToggleSelect={vi.fn()}
+      />
+    );
+    const { rerender } = render(getCard(false));
+
+    await user.click(screen.getByRole("button", { name: "Delete Engineer" }));
+    expect(screen.getByRole("button", { name: "Confirm delete" })).toBeInTheDocument();
+
+    rerender(getCard(true));
+    rerender(getCard(false));
+    expect(screen.queryByRole("button", { name: "Confirm delete" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("heading", { name: "Engineer" }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts selecting with Cmd-click", async () => {
+    const user = userEvent.setup();
+    const { onOpen, onToggleSelect } = renderCard(false);
+
+    await user.keyboard("{Meta>}");
+    await user.click(screen.getByRole("heading", { name: "Engineer" }));
+
+    expect(onToggleSelect).toHaveBeenCalledTimes(1);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+});
+
 describe("JobMoveMenu", () => {
   function renderMenu(canReorder: boolean) {
     const onMove = vi.fn();

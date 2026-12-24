@@ -10,14 +10,15 @@ import { Button } from "@/components/ui/button";
 import { BoardSwitcher } from "@/features/boards/board-switcher";
 import { useActiveBoard } from "@/features/boards/use-active-board";
 import { AddJobDialog } from "@/features/jobs/add-job-dialog";
-import { ArchiveMoveDialog } from "@/features/jobs/archive-move-dialog";
 import { BoardColumn } from "@/features/jobs/board-column";
 import { BoardToolbar } from "@/features/jobs/board-toolbar";
 import { ColumnCreateDialog } from "@/features/jobs/column-dialog";
 import { sortJobsForColumn } from "@/features/jobs/job-helpers";
+import { SelectionBar } from "@/features/jobs/selection-bar";
 import { useBoardDrag } from "@/features/jobs/use-board-drag";
 import { useBoardFilters } from "@/features/jobs/use-board-filters";
 import { useJobMoves } from "@/features/jobs/use-job-moves";
+import { useJobSelection } from "@/features/jobs/use-job-selection";
 import { useBoardData, type BoardJob } from "@/lib/use-jobs";
 import { useNow } from "@/lib/use-now";
 import { useApplylineUiStore } from "@/store/applyline-ui-store";
@@ -38,13 +39,10 @@ export function BoardPage() {
   const [isCreatingColumn, setIsCreatingColumn] = useState(false);
   const boardRef = useRef<HTMLDivElement | null>(null);
   const {
-    cancelArchiveMove,
-    confirmArchiveMove,
     jobs: allJobs,
-    jobToArchive,
     moveAnnouncement,
-    moveJob,
     moveJobFromMenu,
+    moveJobs,
   } = useJobMoves({ columns: allColumns, savedJobs });
   const {
     board,
@@ -74,13 +72,16 @@ export function BoardPage() {
       ]),
     );
   }, [columnSorts, columns, filteredJobs]);
+  const { clearSelection, deleteSelectedJobs, selectColumn, selectedJobs, toggleJob } =
+    useJobSelection(boardId, jobsByColumn);
   const hasColumns = !isLoading && columns.length > 0;
 
   useBoardDrag({
     getSort: (columnId) => columnSorts[columnId] ?? "latest",
     hasActiveFilters,
     jobs,
-    onMove: moveJob,
+    onMove: moveJobs,
+    selectedJobs,
   });
 
   useEffect(() => {
@@ -149,14 +150,25 @@ export function BoardPage() {
               column={column}
               columns={columns}
               hasActiveFilters={hasActiveFilters}
+              isSelecting={selectedJobs.length > 0}
               jobs={jobsByColumn.get(column.id) ?? []}
               key={column.id}
               now={now}
               onMove={moveJobFromMenu}
+              onSelectColumn={selectColumn}
               onSortChange={setColumnSort}
+              onToggleSelect={toggleJob}
               sort={columnSorts[column.id] ?? "latest"}
             />
           ))}
+          <button
+            className="flex w-[19rem] shrink-0 items-center justify-center gap-2 rounded-lg border-2 border-dashed text-base font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:bg-primary/5 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none"
+            onClick={() => setIsCreatingColumn(true)}
+            type="button"
+          >
+            <Plus aria-hidden="true" className="size-5" />
+            Add column
+          </button>
         </div>
       )}
       <AddJobDialog
@@ -172,11 +184,18 @@ export function BoardPage() {
         onOpenChange={setIsCreatingColumn}
         open={isCreatingColumn}
       />
-      <ArchiveMoveDialog
-        job={jobToArchive}
-        onCancel={cancelArchiveMove}
-        onConfirm={confirmArchiveMove}
-        open={Boolean(jobToArchive)}
+      <SelectionBar
+        columns={columns.filter(({ id }) => selectedJobs.some(({ columnId }) => columnId !== id))}
+        count={selectedJobs.length}
+        onClear={clearSelection}
+        onDelete={deleteSelectedJobs}
+        onMove={(columnId) =>
+          moveJobs({
+            jobIds: selectedJobs.filter((job) => job.columnId !== columnId).map(({ id }) => id),
+            shouldFocus: true,
+            targetColumnId: columnId,
+          })
+        }
       />
     </div>
   );

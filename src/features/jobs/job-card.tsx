@@ -7,7 +7,7 @@ import {
   dropTargetForElements,
 } from "@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter";
 import { attachClosestEdge } from "@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge/attach-closest-edge";
-import { Building2, ExternalLink, Trash2, X } from "lucide-react";
+import { Building2, Check, ExternalLink, Trash2, X } from "lucide-react";
 
 import {
   isValidHexColor,
@@ -23,6 +23,7 @@ import type { BoardJob } from "@/lib/use-jobs";
 import { cn } from "@/lib/utils";
 import { useApplylineUiStore } from "@/store/applyline-ui-store";
 import { useBoardDragStore } from "@/store/board-drag-store";
+import { useJobSelectionStore } from "@/store/job-selection-store";
 
 type JobCardProps = {
   canReorder: boolean;
@@ -30,19 +31,25 @@ type JobCardProps = {
   isFirst: boolean;
   isLast: boolean;
   isManualOrder: boolean;
+  /** True while any job on the board is selected. */
+  isSelecting: boolean;
   job: BoardJob;
   now: Date;
   onMove: (jobId: string, move: JobMenuMove) => void;
+  onToggleSelect: (jobId: string, isRange: boolean) => void;
 };
 
 type JobCardSurfaceProps = {
   isDragging?: boolean;
   isLanded?: boolean;
+  isSelected?: boolean;
+  isSelecting?: boolean;
   job: BoardJob;
   moveMenu?: ReactNode;
   now?: Date;
   onDelete?: () => Promise<void>;
   onOpen?: () => void;
+  onToggleSelect?: (isRange: boolean) => void;
   ref?: Ref<HTMLElement>;
 };
 
@@ -82,31 +89,52 @@ function CompanyLogoMark({ job }: { job: BoardJob }) {
 export function JobCardSurface({
   isDragging,
   isLanded,
+  isSelected = false,
+  isSelecting = false,
   job,
   moveMenu,
   now = new Date(),
   onDelete,
   onOpen,
+  onToggleSelect,
   ref,
 }: JobCardSurfaceProps) {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+
+  // Otherwise the question would still be there once selecting ends.
+  if (isSelecting && isConfirmingDelete) {
+    setIsConfirmingDelete(false);
+  }
+
   const shownTags = job.tags.slice(0, 2);
   const companyBrandColor = normalizeHexColor(job.companyBrandColor);
   const accentColor = companyBrandColor && isValidHexColor(companyBrandColor)
     ? companyBrandColor
     : neutralAccentColor;
-  const hasActions = Boolean(job.link || moveMenu || onDelete);
+  // While selecting, the bar at the bottom acts on every selected job instead.
+  const hasActions = !isSelecting && Boolean(job.link || moveMenu || onDelete);
 
   return (
     <article
       aria-label={onOpen ? `${job.title} at ${job.companyName}` : undefined}
+      aria-pressed={isSelecting ? isSelected : undefined}
       className={cn(
-        "group relative w-full max-w-full overflow-hidden rounded-md border bg-card text-card-foreground transition duration-150 motion-safe:hover:-translate-y-0.5 hover:border-primary/28 motion-reduce:transition-none",
+        "group relative w-full max-w-full select-none overflow-hidden rounded-md border bg-card text-card-foreground transition duration-150 motion-safe:hover:-translate-y-0.5 hover:border-primary/28 motion-reduce:transition-none",
         onOpen && "cursor-grab focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        isSelected && "border-primary/55 bg-primary/[0.07] hover:border-primary/70",
+        // Set while the browser takes the drag image, when dragging several jobs.
+        "data-[drag-count]:after:absolute data-[drag-count]:after:right-2 data-[drag-count]:after:top-2 data-[drag-count]:after:rounded data-[drag-count]:after:bg-primary data-[drag-count]:after:px-1.5 data-[drag-count]:after:py-0.5 data-[drag-count]:after:text-xs data-[drag-count]:after:font-semibold data-[drag-count]:after:text-primary-foreground data-[drag-count]:after:content-[attr(data-drag-count)]",
         isDragging && "opacity-40",
         isLanded && "animate-landed motion-reduce:animate-none",
       )}
-      onClick={() => {
+      onClick={(event) => {
+        if (
+          onToggleSelect &&
+          (isSelecting || event.ctrlKey || event.metaKey || event.shiftKey)
+        ) {
+          onToggleSelect(event.shiftKey);
+          return;
+        }
         if (isConfirmingDelete) {
           setIsConfirmingDelete(false);
           return;
@@ -121,7 +149,11 @@ export function JobCardSurface({
         if (!onOpen) return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          onOpen();
+          if (isSelecting && onToggleSelect) {
+            onToggleSelect(event.shiftKey);
+          } else {
+            onOpen();
+          }
         }
       }}
       ref={ref}
@@ -200,13 +232,44 @@ export function JobCardSurface({
 
       <div className="px-3.5 py-3">
         {/* Title row — full width */}
-        <div className="min-w-0 overflow-hidden">
-          <h3
-            className="truncate text-sm font-semibold leading-5 tracking-normal"
-            title={job.title}
-          >
-            {job.title}
-          </h3>
+        <div className="min-w-0">
+          <div className="flex min-w-0 items-center">
+            {onToggleSelect ? (
+              // Slides out on hover, and stays out for every card while selecting.
+              <div
+                className={cn(
+                  "h-4 shrink-0 transition-[width,opacity] duration-150 ease-out motion-reduce:transition-none",
+                  isSelecting
+                    ? "w-6"
+                    : "w-0 opacity-0 group-focus-within:w-6 group-focus-within:opacity-100 group-hover:w-6 group-hover:opacity-100 group-data-[drag-preview]:w-0 group-data-[drag-preview]:opacity-0 [@media(hover:none)]:w-6 [@media(hover:none)]:opacity-100",
+                )}
+                data-card-actions
+                onClick={(event) => event.stopPropagation()}
+                onKeyDown={(event) => event.stopPropagation()}
+              >
+                <button
+                  aria-checked={isSelected}
+                  aria-label={`Select ${job.title}`}
+                  className={cn(
+                    // The pseudo-element makes the small box easier to hit.
+                    "relative grid size-4 place-items-center rounded-[4px] border border-muted-foreground/60 bg-background text-primary-foreground transition-colors before:absolute before:-inset-x-1.5 before:-inset-y-2 before:content-[''] hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    isSelected && "border-primary bg-primary",
+                  )}
+                  onClick={(event) => onToggleSelect(event.shiftKey)}
+                  role="checkbox"
+                  type="button"
+                >
+                  {isSelected ? <Check aria-hidden="true" className="size-3" strokeWidth={3} /> : null}
+                </button>
+              </div>
+            ) : null}
+            <h3
+              className="min-w-0 truncate text-sm font-semibold leading-5 tracking-normal"
+              title={job.title}
+            >
+              {job.title}
+            </h3>
+          </div>
           <p
             className="mt-0.5 flex min-w-0 max-w-full items-center gap-1 overflow-hidden text-[13px] leading-[1.125rem] text-foreground/80"
             title={job.companyName}
@@ -243,18 +306,23 @@ export const JobCard = memo(function JobCard({
   isFirst,
   isLast,
   isManualOrder,
+  isSelecting,
   job,
   now,
   onMove,
+  onToggleSelect,
 }: JobCardProps) {
   const openJob = useApplylineUiStore((state) => state.openJob);
-  const isDragging = useBoardDragStore((state) => state.draggingJobId === job.id);
+  const isDragging = useBoardDragStore((state) => state.draggingJobIds.includes(job.id));
   const dropEdge = useBoardDragStore((state) =>
     state.dropTarget?.anchorJobId === job.id ? state.dropTarget.edge : null,
   );
-  const isLanded = useBoardDragStore((state) => state.landedJob?.jobId === job.id);
+  const isLanded = useBoardDragStore(
+    (state) => state.landedJobs?.jobIds.includes(job.id) ?? false,
+  );
+  const isSelected = useJobSelectionStore((state) => state.selectedJobIds.has(job.id));
   const shouldFocus = useBoardDragStore(
-    (state) => state.landedJob?.jobId === job.id && state.landedJob.shouldFocus,
+    (state) => state.landedJobs?.jobIds[0] === job.id && state.landedJobs.shouldFocus,
   );
   const rowRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLElement | null>(null);
@@ -321,6 +389,8 @@ export const JobCard = memo(function JobCard({
       <JobCardSurface
         isDragging={isDragging}
         isLanded={isLanded}
+        isSelected={isSelected}
+        isSelecting={isSelecting}
         job={job}
         moveMenu={
           <JobMoveMenu
@@ -336,6 +406,7 @@ export const JobCard = memo(function JobCard({
         now={now}
         onDelete={async () => { await deleteJobPermanently(job.id); }}
         onOpen={() => openJob(job.id)}
+        onToggleSelect={(isRange) => onToggleSelect(job.id, isRange)}
         ref={cardRef}
       />
       {dropEdge ? (
