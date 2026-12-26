@@ -66,7 +66,9 @@ export const BoardColumn = memo(function BoardColumn({
       aria-label={column.name}
       className={cn(
         "flex h-full min-h-0 max-h-full w-[19rem] max-w-[19rem] shrink-0 flex-col overflow-hidden rounded-lg border bg-card/85 transition-colors motion-reduce:transition-none",
-        isDropTarget && "border-primary/45 bg-primary/5",
+        // An outline, because the board's scroll area would cut off a ring around the first column.
+        isDropTarget &&
+          "bg-primary/10 outline outline-2 -outline-offset-2 outline-primary dark:bg-primary/20",
       )}
       ref={columnRef}
     >

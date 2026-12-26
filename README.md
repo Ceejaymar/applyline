@@ -22,13 +22,13 @@ Applyline is a Kanban-style pipeline for tracking job applications. You drag car
 ## Running locally
 
 ```bash
-npm install
-npm run dev         # dev server → http://localhost:3000
-npm run build       # production build
-npm run typecheck   # TypeScript type check
-npm run lint        # ESLint
-npm test            # Vitest in watch mode
-npm run test:run    # Vitest single run
+yarn install
+yarn dev          # dev server → http://localhost:3000
+yarn build        # production build
+yarn typecheck    # TypeScript type check
+yarn lint         # ESLint
+yarn test         # Vitest in watch mode
+yarn test:run     # Vitest single run
 ```
 
 ## Chrome extension MVP
@@ -44,7 +44,7 @@ cd extension
 npm install
 npm run build
 # or from the repo root:
-npm run build:extension
+yarn build:extension
 ```
 
 Load it in Chrome:
@@ -57,7 +57,7 @@ Load it in Chrome:
 
 Test with localhost:
 
-1. In the repo root, run `npm run dev`.
+1. In the repo root, run `yarn dev`.
 2. Visit any job posting page in Chrome.
 3. Click the Applyline extension icon.
 4. Confirm the overlay fields, choose **Localhost**, then click **Save to Applyline**.
@@ -142,7 +142,7 @@ extension/
 Tests cover pure logic only — no UI rendering tests.
 
 ```bash
-npm run test:run
+yarn test:run
 ```
 
 | File | What it tests |

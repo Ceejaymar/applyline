@@ -211,7 +211,7 @@ The primary unit of the interface. Information-dense, horizontally compact, vert
 - **Padding:** 12px all sides, 14px left (offset for accent stripe)
 - **Hierarchy:** Job title (Title, 14px/600), Company name (13px/400, foreground at 80%), Tag badges (Micro, 10px), Timestamp (12px/400, foreground at 80%)
 - **Dragging:** The whole card is the handle. The source card dims to 40% while a snapshot follows the pointer
-- **Drop feedback:** 2px Ocean Slate line in manually ordered columns; column highlight only when dates decide the order. A brief ring marks where the card landed
+- **Drop feedback:** The column under the pointer gets a 2px Ocean Slate outline and a blue tint (10% light, 20% dark). Manually ordered columns also show a 2px line where the card will land. A brief ring marks where the card landed
 - **Actions:** Move, open posting, delete. Visible on hover and keyboard focus
 
 ### Inputs / Fields

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Plus, Search, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -28,15 +28,26 @@ export function BoardToolbar({
   sources,
   tags,
 }: BoardToolbarProps) {
-  const hasFilters = Object.values(filters).some(Boolean);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const hasDropdownFilters = Boolean(filters.tag || filters.sourceId || filters.activity);
 
   return (
     <div className="grid gap-4">
       <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
-        <div className="min-w-0 lg:shrink-0">
+        {/* Wide enough that a changing count or "Clear filters" doesn't push the controls. */}
+        <div className="min-w-0 lg:min-w-[17rem] lg:shrink-0">
           <h1 className="text-2xl font-semibold tracking-normal">{boardSwitcher}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {jobCount === 1 ? "1 application in motion" : `${jobCount} applications in motion`}
+            {hasDropdownFilters ? (
+              <button
+                className="ml-2 rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => onFiltersChange(emptyBoardFilters)}
+                type="button"
+              >
+                Clear filters
+              </button>
+            ) : null}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -44,11 +55,26 @@ export function BoardToolbar({
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               aria-label="Search applications"
-              className="pl-9"
+              className="px-9"
               onChange={(event) => onFiltersChange({ search: event.target.value })}
               placeholder="Search jobs or companies"
+              ref={searchRef}
               value={filters.search}
             />
+            {filters.search ? (
+              <button
+                aria-label="Clear search"
+                className="absolute right-1 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => {
+                  onFiltersChange({ search: "" });
+                  searchRef.current?.focus();
+                }}
+                title="Clear search"
+                type="button"
+              >
+                <X className="size-4" />
+              </button>
+            ) : null}
           </div>
           <Select
             aria-label="Filter by tag"
@@ -87,17 +113,6 @@ export function BoardToolbar({
             <option value="">All activity</option>
             <option value="no-update-14-days">No update 14+ days</option>
           </Select>
-          {hasFilters ? (
-            <Button
-              aria-label="Clear filters"
-              onClick={() => onFiltersChange(emptyBoardFilters)}
-              size="icon"
-              title="Clear filters"
-              variant="outline"
-            >
-              <X />
-            </Button>
-          ) : null}
           <Button onClick={onCreateColumn}>
             <Plus />
             Column
